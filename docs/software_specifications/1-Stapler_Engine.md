@@ -101,7 +101,7 @@ There isn't a sprawling plot for this — it's a focused character introduction,
 
 ### Visual Art Direction & Asset Workflow (Production Style):
 
-* **Style Anchor:** Lineless, flat-shaded geometric vector shapes inside a crisp `#f9f9f9` paper-cutout border (anchored by [Chloe.svg](../../Chloe.svg) and [Unua.svg](../../Unua.svg)), authored natively in Inkscape SVGs (`viewBox="0 0 100 100"`, boots/shoes anchored cleanly near `y = 96` for consistent 3D grounding) and contrasted against cool, lightly snowy exterior environments and warm interior lighting.
+* **Style Anchor:** Lineless, flat-shaded geometric vector shapes inside a crisp `#f9f9f9` paper-cutout border (anchored by [Chloe.svg](../../Concept%20Art/Chloe.svg) and [unua.svg](../../games/paper-expressions/public/assets/sprites/unua.svg)), authored natively in Inkscape SVGs (`viewBox="0 0 100 100"`, shoes/boots anchored cleanly near `y = 96` for consistent 3D grounding) and contrasted against cool, lightly snowy exterior environments and warm interior lighting.
 * **Authoring Split (Human-First + AI-Assisted):**
     + **Main Characters:** Designed by hand in Inkscape by the developer, then rigged into semantic groups, lightly polished, bordered, and given simple puppet walk/idle animations and facial expressions through the `tools/svg/` CLI pipeline with developer feedback checkpoints.
     + **Background NPCs:** Built by decorating a shared pre-rigged base mannequin (`tools/svg/templates/base_npc.svg`) with winter clothing, hair, and palettes rather than drawing figures from scratch.
@@ -115,12 +115,18 @@ There isn't a sprawling plot for this — it's a focused character introduction,
 
 **Personality:** Sleepy, quiet, slightly distant personality, trying (and awkwardly struggling) to fit into cold everyday student life without standing out. Soft expression and barely smiling.
 
-**Visual design & color scheme:** Warm copper-orange bob hair (`#c87137`) with a small dark-red rose hairclip on the left side; cozy crimson/burgundy winter coat (`#880000`–`#a40000`) with dark brown-black collar and cuffs (`#280b0b`); dark olive-brown winter skirt (`#483e37`), warm brown tights/leggings (`#6c5d53`), and dark rounded boots (`#333333`). Reference SVG: [Chloe.svg](../../Chloe.svg).
+**Canonical Design Reference:** Standing hallway Chloe in [cg_unua_desk_chloe.png](../../Concept%20Art/Portraits/cg_unua_desk_chloe.png) (left doorway) is the canonical character model for all illustrated CGs, dialogue portraits, and future artist briefs. The existing hand-drawn sprite SVG ([Chloe.svg](../../Concept%20Art/Chloe.svg) / [chloe.svg](../../games/paper-expressions/public/assets/sprites/chloe.svg)) remains fixed as-is for the 2.5D cutout spritesheet. Full design sheet and off-model drift notes: [chloe-character-design.md](../art/chloe-character-design.md).
+
+**Visual design & color scheme:**
+* **Proportions & rendering:** ~2.3–2.5 heads tall storybook-chibi silhouette; no nose; simplified mitten-like hands (rounded palm + thumb, not 5 separate fingers); subtle thin dark-brown outlines with soft 2-tone cel shading in illustrated art.
+* **Default face:** Half-lidded sleepy dark brown-charcoal oval eyes (`#483737`), thin relaxed brows, and a tiny barely-there curved smile.
+* **Hair & rose hairpin:** Soft, smooth warm copper-orange hair (`#c87137`) at chin/bob length with a unique gentle silhouette — **not** messy/shaggy and **not** a generic blunt helmet bob. Features **three soft, wavy bangs across the forehead**, smoothly curving side locks covering the ears (with soft fullness on the rose side), and gently tapered curved ends framing the jaw and nape; pinned on **her right temple (viewer's left in front/3/4 views)** with a layered dark-crimson rose (`#800000` / `#550000`) and small dark-green leaves (`#225500`) peeking from behind.
+* **Outfit:** Flared A-line / cape-like crimson winter coat (`#880000`–`#a40000`, **not** tight-fitted and **no pockets**) with a gently scalloped/split front hem, a single vertical column of 5 small dark-red buttons, and a compact dark brown-black rounded collar and thin wrist cuffs (`#280b0b`); plain, **unpleated** A-line dark olive-brown winter skirt (`#483e37`); muted warm taupe-brown tights (`#6c5d53`); and **low, sleek dark charcoal rounded shoes / ankle flats** (`#333333`, not tall bulky brown boots).
 
 **Favorite food:** Cannot eat or drink (including hot drinks in the cold weather), which creates awkward problems for maintaining normalcy.
 
 ### Other characters
 
-* **Professor Unua:** Named after *"first"* in Esperanto — an earlier-generation robot herself, appearing the same age as Chloe. Features red bob hair, visible robotic hardware (antenna/hair-piece), a white lab coat/scrub over a dark rock t-shirt and dark skirt, and a grumpy/focused mad-scientist vibe (state funded). Reference SVG: [Unua.svg](../Unua.svg).
+* **Professor Unua:** Named after *"first"* in Esperanto — an earlier-generation robot herself, appearing the same age as Chloe. Features red bob hair, visible robotic hardware (antenna/hair-piece), a white lab coat/scrub over a dark rock t-shirt and dark skirt, and a grumpy/focused mad-scientist vibe (state funded). Reference SVG: [unua.svg](../../games/paper-expressions/public/assets/sprites/unua.svg).
 * **Ada Nudos:** A friendly classmate who invites Chloe to lunch and has to do a group project with her. Wears a green beret, oversized round glasses, messy orange hair with a pencil tucked behind her ear, a mint-green collared shirt, dark flat skirt, white socks, brown shoes, and a tan crossbody satchel.
 * **Turrialba:** The professor from the compilers class, an older guy with a beard who assigns tons of work.
