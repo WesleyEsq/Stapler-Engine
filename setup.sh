@@ -37,5 +37,5 @@ echo "==> Running production build check..."
 npm run build
 
 echo ""
-echo "Setup complete! Start the Milestone 1 dev server with:"
+echo "Setup complete! Start the dev server with:"
 echo "  npm run dev"

@@ -20,8 +20,9 @@ XLINK_NS = "http://www.w3.org/1999/xlink"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_REF_CANDIDATES = (
     REPO_ROOT / "games/paper-expressions/public/assets/sprites/chloe.svg",
-    REPO_ROOT / "Concept Art/Chloe.svg",
+    REPO_ROOT / "games/paper-expressions/assets-src/concept-art/Chloe.svg",
     REPO_ROOT / "games/paper-expressions/public/assets/sprites/unua.svg",
+    REPO_ROOT / "tools/svg/templates/base_npc.svg",
 )
 
 _PREVIEW_BUCKET_SUFFIXES = (

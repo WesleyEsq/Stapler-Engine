@@ -12,7 +12,7 @@ Keep SVG work tool-driven, minimal, and guided by developer feedback.
 
 ## 1. Scope & Core Rules
 
-1. **Main characters (`Chloe`, `Unua`, `Ada`, `Turrialba`) are hand-drawn by the developer in Inkscape.** Never redesign or redraw them from scratch. AI inspects, rigs, applies light requested polish, prepares 4-frame walk workbooks, and compiles bordered spritesheets + GIF previews.
+1. **Main characters (`Chloe`, `Unua`, `Ada`, `Turrialba`) are hand-drawn by the developer in Inkscape.** Never redesign or redraw them from scratch. AI inspects, rigs, applies light requested polish, prepares frame walk workbooks, and compiles bordered spritesheets + GIF previews.
 2. **Background NPCs start from `base_npc.svg`.** Never draw a character body from an empty canvas. Initialize with `npm run svg:npc` (`tools/svg/templates/base_npc.svg`), decorate `#hair_back`/`#hair_front`/`#torso`/`#props`, and animate with `svg:pose`.
 3. **Never hand-rewrite Bezier `<path d="...">` to animate.** Use `svg:workbook` + Inkscape hand-sculpting + `svg:compile-sheet` for polished main-cast walk cycles, or `svg:pose` group transforms for background NPCs.
 4. **Engine visual invariants:** `viewBox="0 0 100 100"` per cell, flat fills (`stroke="none"`, `opacity="1"`), boots grounded near `y = 96`, `#f9f9f9` `cutout_border` clipped at `y = 97`, light garments subtly tinted for contrast against `#f9f9f9` and snowy floors.
@@ -34,8 +34,10 @@ Keep SVG work tool-driven, minimal, and guided by developer feedback.
 - **Refresh `#f9f9f9` border / render 4-panel diagnostic preview:**
   `npm run svg:border -- <file.svg> [--replace-backdrop]`
   `npm run svg:preview -- <file.svg> [--sheet <CxR>]` (inspect PNG with `read_file`)
+- **Bake SVG sprites & portraits to PNGs (for portability / Godot export):**
+  `npm run svg:bake-png -- <game-dir> [--out-dir <dir>] [--dry-run]`
 
 ## 3. Mandatory Developer Checkpoints
 
 - **Checkpoint 1 — Base / Polish Gate:** After rigging/polishing a hand-drawn character (keep the developer's source SVG untouched unless asked) or decorating an NPC from `base_npc.svg`, show `svg:preview` and **pause for feedback**.
-- **Checkpoint 2 — Animation Gate:** After running `svg:compile-sheet` (or `svg:pose`), present the `--sheet` preview PNG and animated `.gif` path for developer review before wiring into `manifest.ts`.
+- **Checkpoint 2 — Animation Gate:** After running `svg:compile-sheet` (or `svg:pose`), present the `--sheet` preview PNG and animated `.gif` path for developer review before wiring into `game.manifest.json`.

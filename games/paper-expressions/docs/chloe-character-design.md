@@ -2,15 +2,15 @@
 
 Date: 2026-11-30  
 Status: Canonical Reference  
-Related: [1-Stapler_Engine.md](../software_specifications/1-Stapler_Engine.md), [svg-asset-pipeline.md](../tools/svg-asset-pipeline.md)
+Related: [game-design.md](./game-design.md), [svg-asset-pipeline.md](../../../docs/svg-asset-pipeline.md)
 
 ---
 
 ## 1. Canonical Reference & Asset Roles
 
-* **Canonical Illustrated Model (Target Design):** Chloe standing in the left hallway doorway of [cg_unua_desk_chloe.png](../../Concept%20Art/Portraits/cg_unua_desk_chloe.png).  
+* **Canonical Illustrated Model (Target Design):** Chloe standing in the left hallway doorway of [cg_unua_desk_chloe.png](../assets-src/concept-art/portraits/cg_unua_desk_chloe.png).  
   All future CGs, dialogue portraits, expression sheets, and external artist briefs **must** match this exact version of Chloe.
-* **Fixed 2.5D In-Game Sprite Anchor:** [Concept Art/Chloe.svg](../../Concept%20Art/Chloe.svg) and [games/paper-expressions/public/assets/sprites/chloe.svg](../../games/paper-expressions/public/assets/sprites/chloe.svg) (compiled into `chloe_sheet.svg`).  
+* **Fixed 2.5D In-Game Sprite Anchor:** [Chloe.svg](../assets-src/concept-art/Chloe.svg) and [chloe.svg](../public/assets/sprites/chloe.svg) (compiled into `chloe_sheet.svg`).  
   The existing SVG sprite stays as-is. Hallway Chloe in `cg_unua_desk_chloe.png` is the direct illustrated refinement of this SVG, preserving its silhouette, garment construction, and palette while refining proportions, bangs, rose detail, buttons, and facial expression.
 
 ---
@@ -19,7 +19,7 @@ Related: [1-Stapler_Engine.md](../software_specifications/1-Stapler_Engine.md), 
 
 * **Name:** Chloe Relay
 * **Role:** Protagonist of *Paper expressions* — an android created by Professor Unua as part of a state-backed program to infiltrate everyday human society in a cooled, lightly snowy, underpopulated equatorial country.
-* **Surface vs. Reality:** Visually warm-toned and completely humanlike on the outside (unlike Unua, Chloe has **no** visible antennae or exposed hardware). Her robotic internals (wiring, metal joint structure, detached shell panel) are only revealed when damaged after her stair fall ([cg_chloe_stair_fall_robot.png](../../Concept%20Art/Environments/cg_chloe_stair_fall_robot.png)).
+* **Surface vs. Reality:** Visually warm-toned and completely humanlike on the outside (unlike Unua, Chloe has **no** visible antennae or exposed hardware). Her robotic internals (wiring, metal joint structure, detached shell panel) are only revealed when damaged after her stair fall ([cg_chloe_stair_fall_robot.png](../assets-src/concept-art/environments/cg_chloe_stair_fall_robot.png)).
 * **Personality & Bearing:** Sleepy, quiet, slightly distant, understated, and earnestly trying to blend into chilly everyday university life without drawing attention. Cannot eat or drink (including hot drinks in cold weather).
 * **Default Mood:** Calm, low-battery, gently warm — *"soft expression and barely smiling."*
 
@@ -98,9 +98,9 @@ Use `cg_unua_desk_chloe.png` — **not** the files below — as the model sheet 
 
 | File | Matches Canonical Design | Off-Model Drift to Avoid Copying |
 | :--- | :--- | :--- |
-| [cg_chloe_bus_stop.png](../../games/paper-expressions/public/assets/cgs/cg_chloe_bus_stop.png) *(and [Concept Art copy](../../Concept%20Art/Environments/cg_chloe_bus_stop.png))* | **Updated to match canonical design:** rose on viewer's left, soft hair with three wavy forehead bangs, half-lidded sleepy eyes, flared buttoned crimson coat, unpleated olive skirt, mitten hands, and low dark charcoal-black shoes. | None (reworked rainy bus stop CG now matches `cg_unua_desk_chloe.png`). |
-| [cg_chloe_stair_fall_robot.png](../../Concept%20Art/Environments/cg_chloe_stair_fall_robot.png) | **Updated to match canonical design:** properly scaled against a full-sized concrete stairwell, slender build, downward head pitch with forward-draping soft hair, rose on viewer's left, intact arms/mitten hands, flared 5-button crimson coat, unpleated olive skirt, low dark charcoal-black shoes, and single cleanly detached foot with 3 minimal wires. | Next regeneration pass (pending image-gen quota): make the mood less bleak, lower the camera so the bottom ~30% is open landing floor for the dialogue box, light just the left side with clean white window daylight, and keep the right side darker with warm yellow light spilling from the hallway. |
-| [cg_chloe_window_snow_owl.png](../../Concept%20Art/Environments/cg_chloe_window_snow_owl.png) | Warm palette, rose on viewer's left. | **Largest drift:** tight fitted jacket with slant pockets and thick rolled cuffs/oversized collar; **pleated** skirt; **5-finger anatomical hands**; exposed ear; generic helmet-like bob losing her soft three-wave bangs and gentle tapered ends; bright wide-open oval eyes. |
+| [cg_chloe_bus_stop.png](../public/assets/cgs/cg_chloe_bus_stop.png) *(and [concept-art copy](../assets-src/concept-art/environments/cg_chloe_bus_stop.png))* | **Updated to match canonical design:** rose on viewer's left, soft hair with three wavy forehead bangs, half-lidded sleepy eyes, flared buttoned crimson coat, unpleated olive skirt, mitten hands, and low dark charcoal-black shoes. | None (reworked rainy bus stop CG now matches `cg_unua_desk_chloe.png`). |
+| [cg_chloe_stair_fall_robot.png](../assets-src/concept-art/environments/cg_chloe_stair_fall_robot.png) | **Updated to match canonical design:** properly scaled against a full-sized concrete stairwell, slender build, downward head pitch with forward-draping soft hair, rose on viewer's left, intact arms/mitten hands, flared 5-button crimson coat, unpleated olive skirt, low dark charcoal-black shoes, and single cleanly detached foot with 3 minimal wires. | Next regeneration pass (pending image-gen quota): make the mood less bleak, lower the camera so the bottom ~30% is open landing floor for the dialogue box, light just the left side with clean white window daylight, and keep the right side darker with warm yellow light spilling from the hallway. |
+| [cg_chloe_window_snow_owl.png](../assets-src/concept-art/environments/cg_chloe_window_snow_owl.png) | Warm palette, rose on viewer's left. | **Largest drift:** tight fitted jacket with slant pockets and thick rolled cuffs/oversized collar; **pleated** skirt; **5-finger anatomical hands**; exposed ear; generic helmet-like bob losing her soft three-wave bangs and gentle tapered ends; bright wide-open oval eyes. |
 
 ---
 

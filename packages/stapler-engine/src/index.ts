@@ -24,8 +24,6 @@ export { PaperSprite } from './render/PaperSprite';
 export type { PaperSpriteOptions } from './render/PaperSprite';
 export { LightingRig } from './render/LightingRig';
 export { FixedCamera } from './render/FixedCamera';
-export { SimpleRoomBuilder } from './render/SimpleRoomBuilder';
-export type { SimpleRoomOptions, BuiltRoom } from './render/SimpleRoomBuilder';
 export { TileMapBuilder, parseTiledMap, wallSegmentToAabbs } from './render/TileMapBuilder';
 export type { FloorTilesetAtlas, TileMapBuildOptions, BuiltTileMap } from './render/TileMapBuilder';
 export { PropLoader } from './render/PropLoader';
@@ -33,8 +31,6 @@ export type { PropSpawnOptions, SpawnedProp } from './render/PropLoader';
 export { DebugOverlay } from './render/DebugOverlay';
 export type { DebugOverlayOptions } from './render/DebugOverlay';
 
-export { BasicMover } from './navigation/BasicMover';
-export type { BasicMoverOptions } from './navigation/BasicMover';
 export { NavGrid, NAV_WALKABLE, NAV_BLOCKED, circleIntersectsAabb } from './navigation/NavGrid';
 export { Pathfinder } from './navigation/Pathfinder';
 export type { PathfinderOptions } from './navigation/Pathfinder';

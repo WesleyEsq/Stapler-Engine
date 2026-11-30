@@ -138,25 +138,28 @@ def _print_manifest_snippet(
         pub_idx = parts.index("public")
         url = "/" + "/".join(parts[pub_idx + 1 :])
 
-    print("\nReady-to-paste SpriteAnimationSpec snippet (manifest.ts):")
-    print(f"  {sprite_id}: {{")
-    print(f"    id: '{sprite_id}',")
-    print(f"    svgUrl: '{url}',")
-    print(f"    renderWidth: {render_w},")
-    print(f"    renderHeight: {render_h},")
-    print(f"    worldHeight: {world_height},")
-    print(f"    columns: {cols},")
-    print(f"    rows: {rows},")
+    spec_dict: dict = {
+        "id": sprite_id,
+        "svgUrl": url,
+        "renderWidth": render_w,
+        "renderHeight": render_h,
+        "worldHeight": world_height,
+        "columns": cols,
+        "rows": rows,
+    }
     if animations:
-        print("    animations: {")
-        for clip_name, clip in animations.items():
-            loop_str = "true" if clip.get("loop", True) else "false"
-            print(
-                f"      {clip_name}: {{ row: {clip['row']}, frames: {clip['frames']}, "
-                f"fps: {clip.get('fps', 6)}, loop: {loop_str} }},"
-            )
-        print("    },")
-    print("  },")
+        spec_dict["animations"] = {
+            clip_name: {
+                "row": clip["row"],
+                "frames": clip["frames"],
+                "fps": clip.get("fps", 6),
+                "loop": bool(clip.get("loop", True)),
+            }
+            for clip_name, clip in animations.items()
+        }
+
+    print("\nReady-to-paste SpriteAnimationSpec snippet (game.manifest.json):")
+    print(json.dumps({sprite_id: spec_dict}, indent=2))
 
 
 def main(argv: Optional[List[str]] = None) -> int:
