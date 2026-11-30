@@ -19,7 +19,8 @@
     "svg:compile-sheet": "python3 tools/svg/svg_compile_sheet.py",
     "svg:preview": "python3 tools/svg/svg_preview.py",
     "svg:border": "python3 tools/svg/svg_border.py",
-    "svg:pack": "python3 tools/svg/svg_pack.py"
+    "svg:pack": "python3 tools/svg/svg_pack.py",
+    "svg:bake-png": "python3 tools/svg/svg_bake_png.py"
   },
   "devDependencies": {
     "vitest": "^3.0.0"

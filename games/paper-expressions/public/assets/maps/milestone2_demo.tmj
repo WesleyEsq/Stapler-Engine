@@ -221,6 +221,119 @@
             { "name": "distance", "type": "float", "value": 10 },
             { "name": "decay", "type": "float", "value": 1.7 }
           ]
+        },
+        {
+          "id": 210,
+          "name": "study_desk",
+          "type": "primitive",
+          "x": 409.6,
+          "y": 60.8,
+          "width": 83.2,
+          "height": 44.8,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "box" },
+            { "name": "heightY", "type": "float", "value": 0.9 },
+            { "name": "elevationY", "type": "float", "value": 0 },
+            { "name": "color", "type": "string", "value": "#8b6f56" },
+            { "name": "roughness", "type": "float", "value": 0.8 },
+            { "name": "castShadow", "type": "bool", "value": true },
+            { "name": "receiveShadow", "type": "bool", "value": true },
+            { "name": "blocksMovement", "type": "bool", "value": true }
+          ]
+        },
+        {
+          "id": 211,
+          "name": "study_monitor",
+          "type": "primitive",
+          "x": 422.4,
+          "y": 70.4,
+          "width": 25.6,
+          "height": 19.2,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "box" },
+            { "name": "heightY", "type": "float", "value": 0.65 },
+            { "name": "elevationY", "type": "float", "value": 0.9 },
+            { "name": "color", "type": "string", "value": "#424957" },
+            { "name": "roughness", "type": "float", "value": 0.65 },
+            { "name": "castShadow", "type": "bool", "value": true },
+            { "name": "receiveShadow", "type": "bool", "value": true },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
+        },
+        {
+          "id": 212,
+          "name": "study_bulb",
+          "type": "primitive",
+          "x": 467.84,
+          "y": 74.24,
+          "width": 11.52,
+          "height": 11.52,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "sphere" },
+            { "name": "elevationY", "type": "float", "value": 0.97 },
+            { "name": "color", "type": "string", "value": "#ffcf87" },
+            { "name": "emissive", "type": "string", "value": "#ff9d5c" },
+            { "name": "emissiveIntensity", "type": "float", "value": 1.5 },
+            { "name": "castShadow", "type": "bool", "value": false },
+            { "name": "receiveShadow", "type": "bool", "value": false },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
+        },
+        {
+          "id": 213,
+          "name": "bookshelf",
+          "type": "primitive",
+          "x": 1.28,
+          "y": 99.2,
+          "width": 29.44,
+          "height": 89.6,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "box" },
+            { "name": "heightY", "type": "float", "value": 2.5 },
+            { "name": "elevationY", "type": "float", "value": 0 },
+            { "name": "color", "type": "string", "value": "#6b7785" },
+            { "name": "roughness", "type": "float", "value": 0.85 },
+            { "name": "castShadow", "type": "bool", "value": true },
+            { "name": "receiveShadow", "type": "bool", "value": true },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
+        },
+        {
+          "id": 214,
+          "name": "study_door_frame",
+          "type": "primitive",
+          "x": 416,
+          "y": 1.28,
+          "width": 44.8,
+          "height": 5.12,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "box" },
+            { "name": "heightY", "type": "float", "value": 2.5 },
+            { "name": "elevationY", "type": "float", "value": 0 },
+            { "name": "color", "type": "string", "value": "#6f523b" },
+            { "name": "roughness", "type": "float", "value": 0.78 },
+            { "name": "castShadow", "type": "bool", "value": true },
+            { "name": "receiveShadow", "type": "bool", "value": true },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
+        },
+        {
+          "id": 215,
+          "name": "hallway_mat",
+          "type": "primitive",
+          "x": 144,
+          "y": 16,
+          "width": 80,
+          "height": 48,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "plane" },
+            { "name": "elevationY", "type": "float", "value": 0.01 },
+            { "name": "color", "type": "string", "value": "#c47b5a" },
+            { "name": "roughness", "type": "float", "value": 0.95 },
+            { "name": "castShadow", "type": "bool", "value": false },
+            { "name": "receiveShadow", "type": "bool", "value": true },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
         }
       ]
     }

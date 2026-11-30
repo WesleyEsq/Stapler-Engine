@@ -10,14 +10,15 @@ export interface SvgRasterizeOptions {
 }
 
 /**
- * Fetches an SVG file and rasterizes it cleanly onto an offscreen canvas
- * at high DPI so Three.js can render it with PBR lighting and alphaTest shadows.
+ * Fetches an SVG or raster image (.png/.webp) file and renders it cleanly onto
+ * an offscreen canvas at high DPI so Three.js can render it with PBR lighting
+ * and alphaTest shadows.
  */
 export class SvgTextureLoader {
   constructor(private readonly assets: AssetManager) {}
 
   async load(url: string, options: SvgRasterizeOptions): Promise<THREE.CanvasTexture> {
-    const key = options.cacheKey ?? `svg:${url}:${options.width}x${options.height}`;
+    const key = options.cacheKey ?? `tex:${url}:${options.width}x${options.height}`;
     const cached = this.assets.getTexture(key);
     if (cached instanceof THREE.CanvasTexture) {
       return cached;
@@ -25,17 +26,19 @@ export class SvgTextureLoader {
 
     const response = await fetch(url);
     if (!response.ok) {
-      throw new Error(`Failed to fetch SVG "${url}" (${response.status})`);
+      throw new Error(`Failed to fetch texture "${url}" (${response.status})`);
     }
-    const svgText = await response.text();
-    const img = await this.decodeSvgImage(svgText, options.width, options.height);
+    const cleanPath = (url.split('?')[0] ?? '').split('#')[0]?.toLowerCase() ?? '';
+    const img = cleanPath.endsWith('.svg')
+      ? await this.decodeSvgImage(await response.text(), options.width, options.height)
+      : await this.decodeBlobImage(await response.blob(), options.width, options.height);
 
     const canvas = document.createElement('canvas');
     canvas.width = options.width;
     canvas.height = options.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      throw new Error('Unable to acquire 2D canvas context for SVG rasterization');
+      throw new Error('Unable to acquire 2D canvas context for texture rasterization');
     }
 
     ctx.clearRect(0, 0, options.width, options.height);
@@ -59,8 +62,12 @@ export class SvgTextureLoader {
   }
 
   private decodeSvgImage(svgText: string, fallbackW: number, fallbackH: number): Promise<HTMLImageElement> {
+    const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+    return this.decodeBlobImage(blob, fallbackW, fallbackH);
+  }
+
+  private decodeBlobImage(blob: Blob, fallbackW: number, fallbackH: number): Promise<HTMLImageElement> {
     return new Promise((resolve, reject) => {
-      const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
       const blobUrl = URL.createObjectURL(blob);
       const img = new Image();
       img.decoding = 'async';
@@ -74,7 +81,7 @@ export class SvgTextureLoader {
       };
       img.onerror = (err) => {
         URL.revokeObjectURL(blobUrl);
-        reject(new Error(`Failed to decode SVG image: ${String(err)}`));
+        reject(new Error(`Failed to decode sprite image: ${String(err)}`));
       };
       img.src = blobUrl;
     });

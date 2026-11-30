@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SfxConcurrencyLimiter } from './AudioManager';
+import { SfxConcurrencyLimiter, resolveAudioCandidateUrls } from './AudioManager';
 
 describe('SfxConcurrencyLimiter', () => {
   it('enforces maxConcurrent cap, queues overflow, drops stale queued requests, and steals for high priority', () => {
@@ -33,5 +33,31 @@ describe('SfxConcurrencyLimiter', () => {
       expect(high.stolenInstanceId).toBeDefined();
     }
     expect(limiter.getActiveCount()).toBe(2);
+  });
+
+  it('resolves audio format candidates with preferred format first and portable ogg/wav fallbacks', () => {
+    const entry = {
+      kind: 'bgm' as const,
+      opus: '/audio/theme.opus',
+      ogg: '/audio/theme.ogg',
+      mp3: '/audio/theme.mp3',
+      wav: '/audio/theme.wav',
+    };
+
+    expect(resolveAudioCandidateUrls(entry, 'opus')).toEqual([
+      '/audio/theme.opus',
+      '/audio/theme.ogg',
+      '/audio/theme.mp3',
+      '/audio/theme.wav',
+    ]);
+    expect(resolveAudioCandidateUrls(entry, 'ogg')).toEqual([
+      '/audio/theme.ogg',
+      '/audio/theme.opus',
+      '/audio/theme.mp3',
+      '/audio/theme.wav',
+    ]);
+    expect(resolveAudioCandidateUrls({ kind: 'sfx', ogg: '/audio/click.ogg' }, 'opus')).toEqual([
+      '/audio/click.ogg',
+    ]);
   });
 });

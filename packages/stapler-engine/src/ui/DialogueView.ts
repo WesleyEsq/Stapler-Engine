@@ -1,4 +1,11 @@
-import type { CgAssetSpec, CgFitMode, CgTransitionKind, PortraitSlot } from '../types/contracts';
+import type {
+  CgAssetSpec,
+  CgFitMode,
+  CgTransitionKind,
+  PortraitSlot,
+  UiBoxVariantConfig,
+  UiThemeConfig,
+} from '../types/contracts';
 import type { DialogueStateSnapshot } from '../dialogue/DialogueRunner';
 import type { I18nStore } from '../dialogue/I18nStore';
 import { TypewriterController, stripInlineDialogueTags } from '../dialogue/TypewriterText';
@@ -8,6 +15,7 @@ export interface DialogueViewOptions {
   i18n: I18nStore;
   portraits?: Record<string, Record<string, string>>;
   cgs?: Record<string, string | CgAssetSpec>;
+  theme?: UiThemeConfig;
   portraitDefaultFacing?: 'left' | 'right';
   cgDefaultFit?: CgFitMode;
   charsPerSecond?: number;
@@ -37,6 +45,7 @@ export class DialogueView {
   private readonly i18n: I18nStore;
   private readonly portraitsMap: Record<string, Record<string, string>>;
   private readonly cgsMap: Record<string, string | CgAssetSpec>;
+  private readonly theme?: UiThemeConfig;
   private readonly defaultArtFacing: 'left' | 'right';
   private readonly defaultCgFit: CgFitMode;
   private readonly typewriter: TypewriterController;
@@ -61,6 +70,7 @@ export class DialogueView {
     this.i18n = options.i18n;
     this.portraitsMap = options.portraits ?? {};
     this.cgsMap = options.cgs ?? {};
+    this.theme = options.theme;
     this.defaultArtFacing = options.portraitDefaultFacing ?? 'right';
     this.defaultCgFit = options.cgDefaultFit ?? 'contain';
     this.typewriter = new TypewriterController(options.charsPerSecond ?? 52);
@@ -111,6 +121,7 @@ export class DialogueView {
     this.boxEl.dataset.boxStyle = 'default';
     this.boxEl.dataset.speakerSlot = 'left';
     this.boxEl.dataset.hasSpeaker = 'true';
+    this.applyBoxStyle('default');
 
     this.speakerEl = document.createElement('div');
     this.speakerEl.className = 'stapler-dialogue-speaker';
@@ -170,7 +181,9 @@ export class DialogueView {
     }
 
     this.element.hidden = false;
-    this.boxEl.dataset.boxStyle = snapshot.boxStyle || 'default';
+    const styleName = snapshot.boxStyle || 'default';
+    this.boxEl.dataset.boxStyle = styleName;
+    this.applyBoxStyle(styleName);
     this.updateCg(snapshot);
     const speakingSlot = this.updatePortraits(snapshot);
     this.boxEl.dataset.speakerSlot = speakingSlot ?? 'left';
@@ -369,5 +382,45 @@ export class DialogueView {
     }
 
     return speakingSlot;
+  }
+
+  private applyBoxStyle(styleName: string): void {
+    const t = this.theme;
+    const defaultVar = styleName !== 'default' ? t?.boxVariants?.default : undefined;
+    const activeVar: UiBoxVariantConfig | undefined = t?.boxVariants?.[styleName];
+
+    const resolve = <K extends keyof UiBoxVariantConfig>(
+      key: K,
+      baseVal?: UiBoxVariantConfig[K],
+    ): UiBoxVariantConfig[K] | undefined =>
+      activeVar?.[key] ?? defaultVar?.[key] ?? baseVal;
+
+    const setOrClear = (prop: string, val: string | undefined): void => {
+      if (val !== undefined) {
+        this.boxEl.style.setProperty(prop, val);
+      } else {
+        this.boxEl.style.removeProperty(prop);
+      }
+    };
+
+    setOrClear('--stapler-box-bg', resolve('background', t?.boxBackground));
+    setOrClear('--stapler-box-text', resolve('textColor', t?.boxTextColor));
+    setOrClear('--stapler-box-border', resolve('borderColor', t?.boxBorderColor));
+    setOrClear('--stapler-box-border-width', resolve('borderWidth', t?.boxBorderWidth));
+    setOrClear('--stapler-box-border-style', resolve('borderStyle', t?.boxBorderStyle));
+    setOrClear('--stapler-box-radius', resolve('radius', t?.boxRadius));
+    setOrClear('--stapler-box-shadow', resolve('boxShadow', t?.boxShadow));
+    setOrClear('--stapler-box-font', resolve('fontFamily'));
+    setOrClear('--stapler-box-font-style', resolve('fontStyle'));
+    setOrClear('--stapler-speaker-bg', resolve('speakerBackground', t?.speakerBackground));
+    setOrClear('--stapler-speaker-text', resolve('speakerTextColor', t?.speakerTextColor));
+    setOrClear('--stapler-speaker-border', resolve('speakerBorderColor', t?.speakerBorderColor));
+    setOrClear('--stapler-speaker-shadow', resolve('speakerShadow', t?.speakerShadow));
+    setOrClear('--stapler-hint-color', resolve('hintColor', t?.hintColor));
+
+    this.boxEl.dataset.pattern = resolve('pattern', t?.boxPattern) ?? 'none';
+    this.boxEl.dataset.cornerStaple = String(resolve('cornerStaple', t?.cornerStaple) ?? false);
+    this.boxEl.dataset.speakerLayout = t?.speakerLayout ?? 'inline';
+    this.boxEl.dataset.speakerUppercase = String(Boolean(t?.speakerUppercase));
   }
 }

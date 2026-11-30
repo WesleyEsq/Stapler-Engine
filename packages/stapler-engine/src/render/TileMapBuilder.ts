@@ -7,7 +7,9 @@ import {
   type LightConfig,
   type ParsedTiledMap,
   type PatrolMode,
+  type PrimitiveShapeKind,
   type TiledNpcDef,
+  type TiledPrimitiveDef,
   type TiledPropDef,
   type TiledSpawnDef,
   type TiledSpriteDef,
@@ -80,6 +82,7 @@ export interface BuiltTileMap {
   group: THREE.Group;
   floorMesh: THREE.Mesh;
   wallGroup: THREE.Group;
+  primitiveGroup: THREE.Group;
   navGrid: NavGrid;
 }
 
@@ -240,6 +243,7 @@ export function parseTiledMap(
   const npcs: TiledNpcDef[] = [];
   const props: TiledPropDef[] = [];
   const sprites: TiledSpriteDef[] = [];
+  const primitives: TiledPrimitiveDef[] = [];
   const lights: LightConfig[] = [];
   const patrolPaths: Record<string, Vec2[]> = {};
 
@@ -362,6 +366,49 @@ export function parseTiledMap(
           });
           break;
         }
+        case 'primitive': {
+          const shapeRaw = asOptionalString(objProps.shape);
+          const shape: PrimitiveShapeKind =
+            shapeRaw === 'plane' || shapeRaw === 'sphere' ? shapeRaw : 'box';
+          const width = ow > 0 ? ow : asNumber(objProps.width, 1);
+          const depth = oh > 0 ? oh : asNumber(objProps.depth, 1);
+          const heightY = Math.max(0.01, asNumber(objProps.heightY, 1));
+          const elevationY = asNumber(objProps.elevationY, shape === 'plane' ? 0.01 : 0);
+          const emissive = asOptionalString(objProps.emissive);
+          const blocksMovement = asBoolean(objProps.blocksMovement, false);
+          primitives.push({
+            id,
+            name: obj.name || id,
+            shape,
+            x: centerX,
+            z: centerZ,
+            width,
+            depth,
+            heightY,
+            elevationY,
+            rotationY: asNumber(objProps.rotationY, 0),
+            color: asOptionalString(objProps.color) ?? '#888888',
+            roughness: asNumber(objProps.roughness, 0.8),
+            emissive,
+            emissiveIntensity:
+              typeof objProps.emissiveIntensity === 'number'
+                ? objProps.emissiveIntensity
+                : undefined,
+            castShadow: asBoolean(objProps.castShadow, shape !== 'plane' && !emissive),
+            receiveShadow: asBoolean(objProps.receiveShadow, !emissive),
+            collider:
+              blocksMovement && width > 0 && depth > 0
+                ? {
+                    id: `prim:${id}`,
+                    minX: centerX - width * 0.5,
+                    maxX: centerX + width * 0.5,
+                    minZ: centerZ - depth * 0.5,
+                    maxZ: centerZ + depth * 0.5,
+                  }
+                : undefined,
+          });
+          break;
+        }
         case 'light': {
           const lType = asOptionalString(objProps.lightType);
           const type: LightConfig['type'] =
@@ -403,6 +450,7 @@ export function parseTiledMap(
     npcs,
     props,
     sprites,
+    primitives,
     lights,
     patrolPaths,
   };
@@ -544,11 +592,56 @@ export class TileMapBuilder {
 
     group.add(wallGroup);
 
+    // 4. Declarative primitive props (boxes, floor mats, spheres)
+    const primitiveGroup = new THREE.Group();
+    primitiveGroup.name = 'stapler_primitives';
+    for (const prim of parsed.primitives) {
+      if (prim.collider) {
+        navGrid.addStaticBox(prim.collider);
+      }
+      let geo: THREE.BufferGeometry;
+      let posY = prim.elevationY;
+      if (prim.shape === 'plane') {
+        geo = new THREE.PlaneGeometry(prim.width, prim.depth);
+      } else if (prim.shape === 'sphere') {
+        const radius = Math.max(prim.width, prim.depth) * 0.5;
+        geo = new THREE.SphereGeometry(radius, 16, 16);
+        posY = prim.elevationY + radius;
+      } else {
+        geo = new THREE.BoxGeometry(prim.width, prim.heightY, prim.depth);
+        posY = prim.elevationY + prim.heightY * 0.5;
+      }
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: prim.color,
+        roughness: prim.roughness,
+        ...(prim.emissive
+          ? { emissive: prim.emissive, emissiveIntensity: prim.emissiveIntensity ?? 1 }
+          : {}),
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(prim.x, posY, prim.z);
+      if (prim.shape === 'plane') {
+        mesh.rotation.order = 'YXZ';
+        mesh.rotation.y = prim.rotationY;
+        mesh.rotation.x = -Math.PI / 2;
+      } else {
+        mesh.rotation.y = prim.rotationY;
+      }
+      mesh.castShadow = prim.castShadow;
+      mesh.receiveShadow = prim.receiveShadow;
+      mesh.name = prim.id;
+      primitiveGroup.add(mesh);
+    }
+    group.add(primitiveGroup);
+
     return {
       parsed,
       group,
       floorMesh,
       wallGroup,
+      primitiveGroup,
       navGrid,
     };
   }

@@ -1,14 +1,23 @@
 /// <reference types="vite/client" />
 import { describe, expect, it } from 'vitest';
+
+const srcTsModules = import.meta.glob<string>('./**/*.ts', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
 import {
   Pathfinder,
   TileMapBuilder,
   parseDialogueScript,
   parseTiledMap,
+  validateGameManifest,
   type DialogueStatement,
   type LocaleBundle,
 } from '@stapler/engine';
-import { PAPER_EXPRESSIONS_MANIFEST } from './manifest';
+import rawManifest from '../game.manifest.json';
+
+const PAPER_EXPRESSIONS_MANIFEST = validateGameManifest(rawManifest);
 
 import mainStudioRaw from '../public/assets/maps/milestone2_demo.tmj?raw';
 import studyClosetRaw from '../public/assets/maps/study_closet.tmj?raw';
@@ -158,5 +167,55 @@ describe('Paper expressions content integrity', () => {
         expect(scriptsById[env.entryScriptId!], `Missing script "${env.entryScriptId}"`).toBeDefined();
       }
     }
+  });
+
+  describe('Godot portability gate', () => {
+    it('uses a pure-JSON manifest without deprecated customCssClass and declares every @box variant', () => {
+      expect(PAPER_EXPRESSIONS_MANIFEST.uiTheme?.customCssClass).toBeUndefined();
+
+      const definedVariants = new Set(
+        Object.keys(PAPER_EXPRESSIONS_MANIFEST.uiTheme?.boxVariants ?? {}),
+      );
+      for (const [scriptId, source] of Object.entries(scriptsById)) {
+        const statements = collectStatements(parseDialogueScript(source));
+        for (const stmt of statements) {
+          if (stmt.type === 'box' && stmt.style !== 'default') {
+            expect(
+              definedVariants.has(stmt.style),
+              `Script "${scriptId}" uses @box "${stmt.style}" which is not declared in uiTheme.boxVariants`,
+            ).toBe(true);
+          }
+        }
+      }
+    });
+
+    it('stores all greybox primitives declaratively in Tiled maps with colliders', () => {
+      const builtMain = TileMapBuilder.build(mapsByEnv.main_studio);
+      const studyDesk = mapsByEnv.main_studio.primitives.find((p) => p.id === 'study_desk');
+      expect(studyDesk).toBeDefined();
+      expect(studyDesk?.x).toBeCloseTo(14.1, 2);
+      expect(studyDesk?.z).toBeCloseTo(2.6, 2);
+      expect(builtMain.navGrid.isBlockedAt(14.1, 2.6, 0.25, { ignoreCircles: true })).toBe(true);
+
+      const closetIds = mapsByEnv.study_closet.primitives.map((p) => p.id);
+      expect(closetIds).toEqual(
+        expect.arrayContaining(['diagnostics_console_base', 'diagnostics_screen', 'return_exit_mat']),
+      );
+    });
+
+    it('keeps game src/ free of manifest.ts, raw Three.js imports, and onSceneBuilt hooks', () => {
+      const modulePaths = Object.keys(srcTsModules);
+      expect(modulePaths).not.toContain('./manifest.ts');
+
+      const nonTestEntries = Object.entries(srcTsModules).filter(
+        ([relPath]) => !relPath.endsWith('.test.ts'),
+      );
+      expect(nonTestEntries.length).toBeGreaterThanOrEqual(1);
+
+      for (const [relPath, content] of nonTestEntries) {
+        expect(content, `${relPath} must not import three directly`).not.toMatch(/from\s+['"]three['"]/);
+        expect(content, `${relPath} must not use deprecated onSceneBuilt`).not.toContain('onSceneBuilt');
+      }
+    });
   });
 });

@@ -65,6 +65,7 @@ export interface SceneManagerOptions {
   engineConfig?: Partial<EngineConfig>;
   onTriggerFired: (event: TriggerFiredEvent, sourceNpcId?: string) => void;
   onNearestInteractableChanged?: (target: InteractableTarget | null) => void;
+  /** @deprecated Use declarative Tiled objects/primitives instead for portability. */
   onSceneBuilt?: SceneBuiltHook;
 }
 
@@ -383,7 +384,11 @@ export class SceneManager {
     scope: 'scene' | 'persistent',
     overrideWorldHeight?: number,
   ): Promise<PaperSprite> {
-    const tex = await this.svgLoader.load(spec.svgUrl, {
+    const spriteUrl = spec.pngUrl ?? spec.svgUrl;
+    if (!spriteUrl) {
+      throw new Error(`Sprite "${spec.id}" is missing pngUrl or svgUrl.`);
+    }
+    const tex = await this.svgLoader.load(spriteUrl, {
       width: spec.renderWidth,
       height: spec.renderHeight,
       scope,

@@ -1,9 +1,33 @@
-import type { UserSettings } from '../types/contracts';
+import type { AudioTrackSpec, UserSettings } from '../types/contracts';
 
-export interface AudioTrackManifestEntry {
-  opus: string;
-  mp3: string;
-  kind: 'bgm' | 'sfx' | 'voice';
+export type AudioFormat = 'opus' | 'ogg' | 'mp3' | 'wav';
+
+export type AudioTrackManifestEntry = AudioTrackSpec;
+
+const AUDIO_FALLBACK_ORDER: readonly AudioFormat[] = ['opus', 'ogg', 'mp3', 'wav'];
+
+/**
+ * Resolves ordered, deduplicated audio URLs for an audio track, prioritizing
+ * `preferred` and falling back through `opus -> ogg -> mp3 -> wav`.
+ */
+export function resolveAudioCandidateUrls(
+  entry: AudioTrackManifestEntry,
+  preferred: AudioFormat,
+): string[] {
+  const order: AudioFormat[] = [
+    preferred,
+    ...AUDIO_FALLBACK_ORDER.filter((fmt) => fmt !== preferred),
+  ];
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  for (const fmt of order) {
+    const url = entry[fmt];
+    if (typeof url === 'string' && url.length > 0 && !seen.has(url)) {
+      seen.add(url);
+      urls.push(url);
+    }
+  }
+  return urls;
 }
 
 export interface QueuedSfxRequest {
@@ -115,7 +139,7 @@ export class SfxConcurrencyLimiter {
 export class AudioManager {
   private readonly tracks: Record<string, AudioTrackManifestEntry>;
   private readonly limiter: SfxConcurrencyLimiter;
-  private readonly preferredFormat: 'opus' | 'mp3';
+  private readonly preferredFormat: AudioFormat;
 
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -152,7 +176,7 @@ export class AudioManager {
     }
   }
 
-  getPreferredFormat(): 'opus' | 'mp3' {
+  getPreferredFormat(): AudioFormat {
     return this.preferredFormat;
   }
 
@@ -345,11 +369,9 @@ export class AudioManager {
     const entry = this.tracks[trackId];
     if (!entry) return null;
 
-    const primaryUrl = this.preferredFormat === 'opus' ? entry.opus : entry.mp3;
-    const fallbackUrl = this.preferredFormat === 'opus' ? entry.mp3 : entry.opus;
+    const candidates = resolveAudioCandidateUrls(entry, this.preferredFormat);
 
-    for (const url of [primaryUrl, fallbackUrl]) {
-      if (!url) continue;
+    for (const url of candidates) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
@@ -392,7 +414,7 @@ export class AudioManager {
   }
 }
 
-function detectPreferredAudioFormat(): 'opus' | 'mp3' {
+function detectPreferredAudioFormat(): AudioFormat {
   if (typeof document === 'undefined') return 'opus';
   const probe = document.createElement('audio');
   if (
@@ -401,7 +423,13 @@ function detectPreferredAudioFormat(): 'opus' | 'mp3' {
   ) {
     return 'opus';
   }
-  return 'mp3';
+  if (probe.canPlayType('audio/ogg; codecs="vorbis"') !== '') {
+    return 'ogg';
+  }
+  if (probe.canPlayType('audio/mpeg') !== '') {
+    return 'mp3';
+  }
+  return 'wav';
 }
 
 function clamp01(v: number): number {

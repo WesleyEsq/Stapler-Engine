@@ -116,6 +116,63 @@
             { "name": "distance", "type": "float", "value": 9 },
             { "name": "decay", "type": "float", "value": 1.7 }
           ]
+        },
+        {
+          "id": 310,
+          "name": "diagnostics_console_base",
+          "type": "primitive",
+          "x": 97.6,
+          "y": 3.04,
+          "width": 60.8,
+          "height": 27.2,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "box" },
+            { "name": "heightY", "type": "float", "value": 1.1 },
+            { "name": "elevationY", "type": "float", "value": 0 },
+            { "name": "color", "type": "string", "value": "#394256" },
+            { "name": "roughness", "type": "float", "value": 0.7 },
+            { "name": "castShadow", "type": "bool", "value": true },
+            { "name": "receiveShadow", "type": "bool", "value": true },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
+        },
+        {
+          "id": 311,
+          "name": "diagnostics_screen",
+          "type": "primitive",
+          "x": 105.6,
+          "y": 9.28,
+          "width": 44.8,
+          "height": 3.84,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "box" },
+            { "name": "heightY", "type": "float", "value": 0.7 },
+            { "name": "elevationY", "type": "float", "value": 1.1 },
+            { "name": "color", "type": "string", "value": "#88d4ff" },
+            { "name": "emissive", "type": "string", "value": "#47a9ff" },
+            { "name": "emissiveIntensity", "type": "float", "value": 1.2 },
+            { "name": "castShadow", "type": "bool", "value": false },
+            { "name": "receiveShadow", "type": "bool", "value": false },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
+        },
+        {
+          "id": 312,
+          "name": "return_exit_mat",
+          "type": "primitive",
+          "x": 96,
+          "y": 192,
+          "width": 64,
+          "height": 28.8,
+          "properties": [
+            { "name": "shape", "type": "string", "value": "plane" },
+            { "name": "elevationY", "type": "float", "value": 0.012 },
+            { "name": "color", "type": "string", "value": "#6b8eb2" },
+            { "name": "roughness", "type": "float", "value": 0.92 },
+            { "name": "castShadow", "type": "bool", "value": false },
+            { "name": "receiveShadow", "type": "bool", "value": true },
+            { "name": "blocksMovement", "type": "bool", "value": false }
+          ]
         }
       ]
     }

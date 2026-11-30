@@ -180,4 +180,85 @@ describe('TileMapBuilder & parseTiledMap', () => {
       moveSpeed: 2.0,
     });
   });
+
+  it('builds primitive box, plane, and sphere objects and registers blocking colliders', () => {
+    const map = createSampleLShapedTmj();
+    const objectsLayer = map.layers.find((l) => l.name === 'objects')! as {
+      name: string;
+      type: string;
+      objects: Array<Record<string, unknown>>;
+    };
+    objectsLayer.objects.push(
+      {
+        id: 20,
+        name: 'desk_box',
+        type: 'primitive',
+        x: 32,
+        y: 0,
+        width: 32,
+        height: 16,
+        properties: [
+          { name: 'shape', type: 'string', value: 'box' },
+          { name: 'heightY', type: 'float', value: 0.9 },
+          { name: 'elevationY', type: 'float', value: 0 },
+          { name: 'color', type: 'string', value: '#8b6f56' },
+          { name: 'blocksMovement', type: 'bool', value: true },
+        ],
+      },
+      {
+        id: 21,
+        name: 'rug_plane',
+        type: 'primitive',
+        x: 0,
+        y: 32,
+        width: 32,
+        height: 32,
+        properties: [
+          { name: 'shape', type: 'string', value: 'plane' },
+          { name: 'elevationY', type: 'float', value: 0.015 },
+          { name: 'color', type: 'string', value: '#c47b5a' },
+        ],
+      },
+      {
+        id: 22,
+        name: 'lamp_bulb',
+        type: 'primitive',
+        x: 32,
+        y: 0,
+        width: 12.8,
+        height: 12.8,
+        properties: [
+          { name: 'shape', type: 'string', value: 'sphere' },
+          { name: 'elevationY', type: 'float', value: 0.9 },
+          { name: 'color', type: 'string', value: '#ffcf87' },
+          { name: 'emissive', type: 'string', value: '#ff9d5c' },
+          { name: 'emissiveIntensity', type: 'float', value: 1.5 },
+        ],
+      },
+    );
+
+    const parsed = parseTiledMap(map);
+    expect(parsed.primitives).toHaveLength(3);
+
+    const built = TileMapBuilder.build(parsed);
+    expect(built.primitiveGroup.children).toHaveLength(3);
+
+    const deskMesh = built.primitiveGroup.getObjectByName('desk_box')!;
+    expect(deskMesh.position.x).toBeCloseTo(1.5, 4);
+    expect(deskMesh.position.y).toBeCloseTo(0.45, 4);
+    expect(deskMesh.position.z).toBeCloseTo(0.25, 4);
+
+    const rugMesh = built.primitiveGroup.getObjectByName('rug_plane')!;
+    expect(rugMesh.position.y).toBeCloseTo(0.015, 4);
+    expect(rugMesh.rotation.x).toBeCloseTo(-Math.PI / 2, 4);
+
+    const bulbMesh = built.primitiveGroup.getObjectByName('lamp_bulb')!;
+    expect(bulbMesh.position.y).toBeCloseTo(1.1, 4);
+    expect(bulbMesh.castShadow).toBe(false);
+
+    // Blocking desk AABB covers x=[1..2], z=[0..0.5]
+    expect(built.navGrid.isBlockedAt(1.5, 0.25, 0.2, { ignoreCircles: true })).toBe(true);
+    // Non-blocking rug leaves (0.5, 1.5) walkable
+    expect(built.navGrid.isBlockedAt(0.5, 1.5, 0.2, { ignoreCircles: true })).toBe(false);
+  });
 });

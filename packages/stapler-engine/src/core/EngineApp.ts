@@ -44,9 +44,12 @@ export interface EngineAppOptions {
   container: HTMLElement;
   manifest: GameManifest;
   storageAdapter?: SaveStorageAdapter;
+  /** @deprecated Use declarative Tiled objects/primitives instead for portability. */
   onSceneBuilt?: SceneBuiltHook;
   onStatsTick?: (stats: EngineFrameStats) => void;
   backgroundColor?: string;
+  enableDevHud?: boolean;
+  devHudTitle?: string;
 }
 
 /**
@@ -71,6 +74,8 @@ export class EngineApp {
   private readonly propLoader: PropLoader;
   private readonly onSceneBuilt?: SceneBuiltHook;
   private readonly onStatsTick?: (stats: EngineFrameStats) => void;
+  private readonly enableDevHud: boolean;
+  private readonly devHudTitle?: string;
 
   private playerSprite: PaperSprite | null = null;
   private sceneManager: SceneManager | null = null;
@@ -99,6 +104,8 @@ export class EngineApp {
     this.manifest = options.manifest;
     this.onSceneBuilt = options.onSceneBuilt;
     this.onStatsTick = options.onStatsTick;
+    this.enableDevHud = options.enableDevHud ?? false;
+    this.devHudTitle = options.devHudTitle;
 
     this.state = new GameState(this.bus);
     this.fsm = new ModeFsm(this.bus, 'BOOT');
@@ -162,7 +169,11 @@ export class EngineApp {
     if (!playerSpec) {
       throw new Error(`Missing playerSpriteId "${this.manifest.playerSpriteId}" in GameManifest.`);
     }
-    const playerTex = await this.svgLoader.load(playerSpec.svgUrl, {
+    const playerUrl = playerSpec.pngUrl ?? playerSpec.svgUrl;
+    if (!playerUrl) {
+      throw new Error(`Sprite "${playerSpec.id}" is missing pngUrl or svgUrl.`);
+    }
+    const playerTex = await this.svgLoader.load(playerUrl, {
       width: playerSpec.renderWidth,
       height: playerSpec.renderHeight,
       scope: 'persistent',
@@ -194,6 +205,25 @@ export class EngineApp {
       portraits: this.manifest.portraits,
       cgs: this.manifest.cgs,
       theme: this.manifest.uiTheme,
+      devHud: this.enableDevHud
+        ? {
+            title: this.devHudTitle,
+            callbacks: {
+              onTogglePause: () => {
+                const mode = this.getMode();
+                if (mode === 'EXPLORE' || mode === 'DIALOGUE') {
+                  void this.openPauseMenu();
+                } else if (mode === 'PAUSED') {
+                  this.resumeFromPause();
+                }
+              },
+              onToggleLighting: () => this.toggleDynamicLighting(),
+              onToggleCameraFollow: () => this.toggleCameraFollow(),
+              onToggleCameraLight: () => this.toggleCameraLight(),
+              onToggleDebug: () => this.toggleDebugOverlay(),
+            },
+          }
+        : undefined,
       onDialogueAdvance: () => this.dialogueRunner?.advance(),
       pauseCallbacks: {
         onResume: () => this.resumeFromPause(),
@@ -359,6 +389,12 @@ export class EngineApp {
 
     const active = await this.sceneManager.loadEnvironment(environmentId, spawnReq);
     this.viewport.attachCamera(active.fixedCamera.camera);
+    this.ui.devHud?.syncState({
+      dynamicLighting: active.lighting.isDynamicLightingEnabled(),
+      followPlayer: active.fixedCamera.isFollowingPlayer(),
+      cameraLight: this.sceneManager.isCameraLightEnabled(),
+      debugVisible: this.sceneManager.isDebugVisible(),
+    });
 
     const pos = this.playerSprite!.getPosition();
     this.state.environmentId = environmentId;
@@ -739,23 +775,27 @@ export class EngineApp {
       this.viewport.renderer.render(this.threeScene, active.fixedCamera.camera);
 
       const pos = this.playerSprite.getPosition();
-      this.onStatsTick?.({
+      const stats: EngineFrameStats = {
         x: pos.x,
         z: pos.z,
         facing: this.playerSprite.getFacing(),
         fps: this.fpsDisplay,
         mode,
         environmentId: active.environmentId,
-      });
+      };
+      this.ui?.devHud?.updateStats(stats);
+      this.onStatsTick?.(stats);
     } else if (this.state.environmentId) {
-      this.onStatsTick?.({
+      const stats: EngineFrameStats = {
         x: this.state.playerX,
         z: this.state.playerZ,
         facing: this.state.playerFacing,
         fps: this.fpsDisplay,
         mode,
         environmentId: this.state.environmentId,
-      });
+      };
+      this.ui?.devHud?.updateStats(stats);
+      this.onStatsTick?.(stats);
     }
   };
 }

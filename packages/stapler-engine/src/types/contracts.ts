@@ -89,7 +89,8 @@ export interface SpriteAnimationClip {
 
 export interface SpriteAnimationSpec {
   id: string;
-  svgUrl: string;
+  svgUrl?: string;
+  pngUrl?: string;
   renderWidth: number;
   renderHeight: number;
   worldHeight: number;
@@ -97,6 +98,14 @@ export interface SpriteAnimationSpec {
   columns?: number;
   rows?: number;
   animations?: Record<string, SpriteAnimationClip>;
+}
+
+export interface AudioTrackSpec {
+  opus?: string;
+  ogg?: string;
+  mp3?: string;
+  wav?: string;
+  kind: 'bgm' | 'sfx' | 'voice';
 }
 
 export interface TiledWallSegment {
@@ -174,6 +183,29 @@ export interface TiledSpriteDef {
   worldHeight?: number;
 }
 
+export type PrimitiveShapeKind = 'box' | 'plane' | 'sphere';
+
+export interface TiledPrimitiveDef {
+  id: string;
+  name: string;
+  shape: PrimitiveShapeKind;
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  heightY: number;
+  /** Bottom Y elevation above y=0 floor (for 'plane', exact Y height of the quad). */
+  elevationY: number;
+  rotationY: number;
+  color: string;
+  roughness: number;
+  emissive?: string;
+  emissiveIntensity?: number;
+  castShadow: boolean;
+  receiveShadow: boolean;
+  collider?: Aabb2D;
+}
+
 export interface ParsedTiledMap {
   width: number;
   height: number;
@@ -195,6 +227,7 @@ export interface ParsedTiledMap {
   npcs: TiledNpcDef[];
   props: TiledPropDef[];
   sprites: TiledSpriteDef[];
+  primitives: TiledPrimitiveDef[];
   lights: LightConfig[];
   patrolPaths: Record<string, Vec2[]>;
 }
@@ -266,8 +299,30 @@ export interface EnvironmentConfig {
   camera?: CameraConfig;
 }
 
+export type SpeakerTabLayout = 'inline' | 'floating-tab';
+export type BoxPatternKind = 'none' | 'dots' | 'scanlines';
+
+export interface UiBoxVariantConfig {
+  background?: string;
+  textColor?: string;
+  borderColor?: string;
+  borderWidth?: string;
+  borderStyle?: 'solid' | 'dashed';
+  radius?: string;
+  boxShadow?: string;
+  fontFamily?: string;
+  fontStyle?: 'normal' | 'italic';
+  pattern?: BoxPatternKind;
+  cornerStaple?: boolean;
+  speakerBackground?: string;
+  speakerTextColor?: string;
+  speakerBorderColor?: string;
+  speakerShadow?: string;
+  hintColor?: string;
+}
+
 export interface UiThemeConfig {
-  /** Optional custom CSS class added to `.stapler-ui-root` for game-level stylesheets. */
+  /** @deprecated Use declarative UiThemeConfig tokens and boxVariants instead for portability. */
   customCssClass?: string;
   fontFamily?: string;
   speakerFontFamily?: string;
@@ -279,13 +334,21 @@ export interface UiThemeConfig {
   boxTextColor?: string;
   boxBorderColor?: string;
   boxBorderWidth?: string;
+  boxBorderStyle?: 'solid' | 'dashed';
   boxRadius?: string;
   boxShadow?: string;
+  boxPattern?: BoxPatternKind;
+  cornerStaple?: boolean;
+  speakerLayout?: SpeakerTabLayout;
+  speakerUppercase?: boolean;
   speakerBackground?: string;
   speakerTextColor?: string;
   speakerBorderColor?: string;
+  speakerShadow?: string;
   hintColor?: string;
   accentColor?: string;
+  /** Named dialogue box overrides triggered by `@box <styleName>` in `.dlg` scripts. */
+  boxVariants?: Record<string, UiBoxVariantConfig>;
   /** Portrait stage height CSS value (default `clamp(250px, 48vh, 480px)`). */
   portraitHeight?: string;
   /** How far portrait bottoms tuck behind the top edge of the dialogue box (default `48px`). */
@@ -327,5 +390,5 @@ export interface GameManifest {
   scripts?: Record<string, string>;
   /** Optional map of localeCode -> URL to locale .json file. */
   locales?: Record<string, string>;
-  audio: Record<string, { opus: string; mp3: string; kind: 'bgm' | 'sfx' | 'voice' }>;
+  audio: Record<string, AudioTrackSpec>;
 }

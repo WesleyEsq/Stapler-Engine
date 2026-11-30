@@ -14,6 +14,7 @@ export type {
 } from './core/SceneManager';
 export { EngineApp } from './core/EngineApp';
 export type { EngineFrameStats, EngineAppOptions } from './core/EngineApp';
+export { ManifestValidationError, validateGameManifest } from './core/ManifestValidator';
 
 export { ViewportManager } from './render/ViewportManager';
 export type { ViewportOptions } from './render/ViewportManager';
@@ -67,8 +68,8 @@ export {
 } from './dialogue/TypewriterText';
 export type { InlineTextToken, TypewriterAdvanceResult } from './dialogue/TypewriterText';
 
-export { AudioManager, SfxConcurrencyLimiter } from './audio/AudioManager';
-export type { AudioTrackManifestEntry, QueuedSfxRequest } from './audio/AudioManager';
+export { AudioManager, SfxConcurrencyLimiter, resolveAudioCandidateUrls } from './audio/AudioManager';
+export type { AudioFormat, AudioTrackManifestEntry, QueuedSfxRequest } from './audio/AudioManager';
 
 export {
   SaveManager,
@@ -84,6 +85,8 @@ export type {
 
 export { UIOverlay } from './ui/UIOverlay';
 export type { UIOverlayOptions } from './ui/UIOverlay';
+export { DevHudView } from './ui/DevHudView';
+export type { DevHudCallbacks, DevHudSyncState, DevHudViewOptions } from './ui/DevHudView';
 export { DialogueView } from './ui/DialogueView';
 export type { DialogueViewOptions } from './ui/DialogueView';
 export { PauseMenuView } from './ui/PauseMenuView';
