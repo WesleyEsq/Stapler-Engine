@@ -233,6 +233,13 @@ export class EngineApp {
         onSettingsChanged: (next) => this.updateSettings(next),
       },
     });
+    this.ui.setEngineState(this.fsm.getMode(), this.state.environmentId);
+    this.bus.on('mode:changed', ({ to }) => {
+      this.ui?.setEngineState(to, this.state.environmentId);
+    });
+    this.bus.on('scene:loaded', ({ environmentId }) => {
+      this.ui?.setEngineState(this.fsm.getMode(), environmentId);
+    });
 
     this.dialogueRunner = new DialogueRunner(this.state, {
       onStateChanged: (snap) => this.ui?.dialogue.render(snap),

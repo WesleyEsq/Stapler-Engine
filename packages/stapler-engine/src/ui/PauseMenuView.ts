@@ -46,6 +46,7 @@ export class PauseMenuView {
 
     this.panelEl = document.createElement('div');
     this.panelEl.className = 'stapler-pause-panel';
+    this.panelEl.dataset.testid = 'pause-panel';
     this.element.appendChild(this.panelEl);
     options.parent.appendChild(this.element);
 
@@ -87,10 +88,12 @@ export class PauseMenuView {
     header.className = 'stapler-pause-header';
 
     const title = document.createElement('h2');
+    title.dataset.testid = 'pause-title';
     title.textContent = t('pause_title', 'Paused');
 
     const resumeBtn = document.createElement('button');
     resumeBtn.type = 'button';
+    resumeBtn.dataset.testid = 'pause-resume';
     resumeBtn.className = 'stapler-btn stapler-btn-primary';
     resumeBtn.textContent = t('pause_resume', 'Resume');
     resumeBtn.onclick = () => this.callbacks.onResume();
@@ -104,6 +107,7 @@ export class PauseMenuView {
 
     const savesTabBtn = document.createElement('button');
     savesTabBtn.type = 'button';
+    savesTabBtn.dataset.testid = 'pause-tab-saves';
     savesTabBtn.className = `stapler-tab ${this.activeTab === 'saves' ? 'is-active' : ''}`;
     savesTabBtn.textContent = t('pause_tab_saves', 'Save / Load');
     savesTabBtn.onclick = () => {
@@ -113,6 +117,7 @@ export class PauseMenuView {
 
     const settingsTabBtn = document.createElement('button');
     settingsTabBtn.type = 'button';
+    settingsTabBtn.dataset.testid = 'pause-tab-settings';
     settingsTabBtn.className = `stapler-tab ${this.activeTab === 'settings' ? 'is-active' : ''}`;
     settingsTabBtn.textContent = t('pause_tab_settings', 'Settings');
     settingsTabBtn.onclick = () => {
@@ -177,6 +182,7 @@ export class PauseMenuView {
       if (slotId !== 'autosave') {
         const saveBtn = document.createElement('button');
         saveBtn.type = 'button';
+        saveBtn.dataset.testid = `save-slot-${slotId}-save`;
         saveBtn.className = 'stapler-btn';
         saveBtn.textContent = t('save_btn', 'Save');
         saveBtn.onclick = () => void this.callbacks.onSaveSlot(slotId);
@@ -185,6 +191,7 @@ export class PauseMenuView {
 
       const loadBtn = document.createElement('button');
       loadBtn.type = 'button';
+      loadBtn.dataset.testid = `save-slot-${slotId}-load`;
       loadBtn.className = 'stapler-btn';
       loadBtn.textContent = t('load_btn', 'Load');
       loadBtn.disabled = !data;
@@ -192,6 +199,7 @@ export class PauseMenuView {
 
       const eraseBtn = document.createElement('button');
       eraseBtn.type = 'button';
+      eraseBtn.dataset.testid = `save-slot-${slotId}-erase`;
       eraseBtn.className = 'stapler-btn stapler-btn-danger';
       eraseBtn.textContent = t('erase_btn', 'Erase');
       eraseBtn.disabled = !data;
@@ -216,6 +224,7 @@ export class PauseMenuView {
     const langLabel = document.createElement('label');
     langLabel.textContent = t('settings_language', 'Language');
     const langSelect = document.createElement('select');
+    langSelect.dataset.testid = 'pause-language-select';
     langSelect.className = 'stapler-select';
     for (const loc of this.supportedLocales) {
       const opt = document.createElement('option');

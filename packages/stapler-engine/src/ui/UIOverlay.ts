@@ -1,4 +1,4 @@
-import type { CgAssetSpec, UiThemeConfig } from '../types/contracts';
+import type { CgAssetSpec, EngineMode, UiThemeConfig } from '../types/contracts';
 import type { I18nStore } from '../dialogue/I18nStore';
 import { DevHudView, type DevHudCallbacks } from './DevHudView';
 import { DialogueView } from './DialogueView';
@@ -42,6 +42,8 @@ export class UIOverlay {
 
     this.root = document.createElement('div');
     this.root.className = 'stapler-ui-root';
+    this.root.dataset.engineMode = 'BOOT';
+    this.root.dataset.environment = '';
     if (options.theme) {
       this.applyTheme(options.theme);
     }
@@ -119,6 +121,11 @@ export class UIOverlay {
     if (theme.cgTransitionMs !== undefined) {
       setVar('--stapler-cg-transition-ms', `${theme.cgTransitionMs}ms`);
     }
+  }
+
+  setEngineState(mode: EngineMode, environmentId: string): void {
+    this.root.dataset.engineMode = mode;
+    this.root.dataset.environment = environmentId;
   }
 
   setInteractPrompt(text: string | null): void {

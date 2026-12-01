@@ -19,6 +19,7 @@ npm run dev                 # Start Vite dev server for @stapler/paper-expressio
 npm run typecheck           # Strict tsc --noEmit across engine and game workspaces
 npm test                    # Run Node-only Vitest suite (engine + game portability gate)
 npm run build               # Build @stapler/engine and bundle @stapler/paper-expressions
+npm run test:e2e            # Run Playwright headless Chromium smoke tests against the built game
 ```
 
 SVG & portable asset pipeline helpers (`tools/svg/`):

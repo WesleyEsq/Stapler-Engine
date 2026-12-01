@@ -24,14 +24,21 @@ Use this skill when adding or reviewing unit tests across `packages/stapler-engi
 - **Narrative, Audio & Persistence:** `ScriptParser` AST & line-numbered error diagnostics, `DialogueRunner` `@if`/`!=`/unset flags/nested branches/`append`/`stop()`/`@wait`, `TypewriterController` `{p}`/`{w}` pacing, `I18nStore` fallback, `SfxConcurrencyLimiter` queue/priority/stale-drop, `resolveAudioCandidateUrls`, and `SaveManager` schema-version & slot-bounds validation.
 - **Game Portability Gate (`games/<game>/src/*.test.ts`):** Pure-JSON `game.manifest.json`, zero `three`/`onSceneBuilt`/`customCssClass`, `@box` variant parity, and cross-locale key integrity.
 
-## 3. What to Skip in Unit Tests
+## 3. Browser E2E Smoke Tier (Playwright, `npm run test:e2e`)
 
-Skip brittle CSS/DOM pixel layout (`UIOverlay`, `PauseMenuView`, `DevHudView`), `WebGLRenderer` frame output, `<canvas>` SVG rasterization (`SvgTextureLoader`), and real Web Audio hardware playback.
+- Place per-game browser specs at `games/<game>/e2e/*.spec.ts` (never `*.test.ts`, so Vitest stays pure Node and `games/<game>/src/` stays clean).
+- Keep the E2E suite small (3–5 smoke tests) covering only real browser concerns: zero console/page/HTTP errors, real SVG/CG/WebGL boot, keyboard/UI flows, live i18n, real IndexedDB save/reload, and viewport bounds.
+- Assert on engine-provided hooks (`data-engine-mode`, `data-environment` on `.stapler-ui-root`, and `data-testid` on `PauseMenuView` controls). Never use arbitrary `waitForTimeout()` sleeps or fragile WebGL canvas pixel diffs.
 
-## 4. Verification
+## 4. What to Skip in Tests
+
+Skip brittle CSS pixel-perfect snapshots, WebGL frame-by-frame image diffs, and real Web Audio hardware output assertions.
+
+## 5. Verification
 
 ```bash
 npm run typecheck
-npm test
-npm run build
+npm test            # Fast Node-only Vitest suite (~2s)
+npm run build       # Production bundle check (also required before test:e2e)
+npm run test:e2e    # Headless Chromium Playwright smoke suite
 ```
