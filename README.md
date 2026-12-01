@@ -9,6 +9,7 @@ A lightweight, decoupled **2.5D narrative point-and-click and visual-novel web e
 - `tools/svg/` — Inkscape SVG inspection, rigging, sticker-border, base-NPC mannequin, puppet animation, and PNG baking CLI toolkit.
 - `docs/` — Living engine documentation (`architecture.md` and `svg-asset-pipeline.md`).
 - `AGENTS.md` & `.agents/` — Always-on agent guardrails and on-demand workflow skills (`stapler-svg`, `stapler-content`, `stapler-testing`; see [.agents/README.md](./.agents/README.md)).
+- `.github/workflows/ci.yml` — GitHub Actions CI pipeline (typecheck, Vitest unit/portability tests, Vite build, and Playwright E2E smoke suite).
 - `setup.sh` — Workspace bootstrap, typecheck, test, and build verification script.
 
 ## Quickstart & Commands
