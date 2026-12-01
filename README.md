@@ -8,6 +8,7 @@ A lightweight, decoupled **2.5D narrative point-and-click and visual-novel web e
 - `games/paper-expressions/` — Vertical-slice test game (`@stapler/paper-expressions`), including its `game.manifest.json`, `public/assets/`, `assets-src/` source workbooks/concept art, and `docs/`.
 - `tools/svg/` — Inkscape SVG inspection, rigging, sticker-border, base-NPC mannequin, puppet animation, and PNG baking CLI toolkit.
 - `docs/` — Living engine documentation (`architecture.md` and `svg-asset-pipeline.md`).
+- `AGENTS.md` & `.agents/` — Always-on agent guardrails and on-demand workflow skills (`stapler-svg`, `stapler-content`; see [.agents/README.md](./.agents/README.md)).
 - `setup.sh` — Workspace bootstrap, typecheck, test, and build verification script.
 
 ## Quickstart & Commands

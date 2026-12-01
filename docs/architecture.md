@@ -99,12 +99,11 @@ stapler-workspace/
 
 `EngineApp` runs a strict `ModeFsm` (`BOOT`, `LOADING`, `EXPLORE`, `DIALOGUE`, `PAUSED`) so gameplay inputs never leak into menus or loading transitions.
 
-| Mode | Pointer / Click | WASD / Arrows | Space / Enter | H / Right-Click | Escape |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| `EXPLORE` | Walk to floor tile or walk-and-interact | Smooth float movement + X/Z slide | Interact with nearest target in radius | — | Open Pause Menu |
-| `DIALOGUE` | Complete typewriter / advance (or unhide UI) | Ignored | Complete typewriter / advance (or unhide UI) | Hide / restore dialogue UI over CG | Unhide UI, or open Pause Menu |
-| `PAUSED` | DOM Menu clicks | Menu navigation | Confirm | — | Resume prior mode |
-| `LOADING` | Blocked | Blocked | Blocked | Blocked | Blocked |
+**Input Routing by Mode:**
+* **`EXPLORE`:** Pointer walks to floor tile or walks-and-interacts; `WASD`/Arrows slide-move smoothly; `Space`/`Enter` interacts with nearest in-range target; `Esc` opens Pause Menu.
+* **`DIALOGUE`:** Pointer or `Space`/`Enter` completes typewriter / advances (or unhides UI); `WASD`/Arrows ignored; `H` or right-click hides/restores dialogue UI over CG; `Esc` unhides UI or opens Pause Menu.
+* **`PAUSED`:** Pointer clicks DOM menu; `WASD`/Arrows navigate; `Space`/`Enter` confirms; `Esc` resumes prior mode.
+* **`LOADING`:** All gameplay and menu inputs blocked.
 
 **Environment Types (`kind`):**
 * `'explore'` (default): Loads a `.tmj` room, builds geometry/colliders/NPCs/lights, positions the persistent player sprite, optionally auto-plays `entryScriptId` (guarded by `entryScriptOnceFlag`), and enters `EXPLORE` (or `DIALOGUE` during entry cutscenes).
@@ -162,12 +161,13 @@ Scripts store only flow, stage directions, and localization keys:
 
 ## 7. Tiled (`.tmj`) & `GameManifest` Authoring Reference
 
-| Tiled Layer | Type | Contract |
-| :--- | :--- | :--- |
-| `floor` | Tile Layer | Floor GIDs; `GID = 0` emits no mesh and marks the tile `BLOCKED` in `NavGrid`. |
-| `collision` | Tile Layer | Any non-zero cell marks the tile `BLOCKED`. |
-| `interior_walls` | Object Layer | Rectangles/polylines (`height`, `thickness`, `textureId`, `doubleSided`, `castShadow`, `blocksMovement`). Map properties configure `wallNorth`/`South`/`East`/`West` and fallback colors. |
-| `objects` | Object Layer | Objects with `type` in `spawn`, `npc`, `prop_glb`, `sprite_2d`, `primitive` (`shape`: `box`\|`plane`\|`sphere`, `heightY`, `elevationY`, `color`, `emissive`, `blocksMovement`), `trigger`, `light`, `patrol`. |
+**Tiled Map Layers:**
+* **`floor`** *(Tile Layer)* — Floor tile GIDs; `GID = 0` emits no mesh and marks the tile `BLOCKED` in `NavGrid`.
+* **`collision`** *(Tile Layer)* — Any non-zero cell marks the tile `BLOCKED`.
+* **`interior_walls`** *(Object Layer)* — Rectangles/polylines (`height`, `thickness`, `textureId`, `doubleSided`, `castShadow`, `blocksMovement`). Map custom properties configure `wallNorth`/`South`/`East`/`West` and fallback colors.
+* **`objects`** *(Object Layer)* — Typed objects:
+  * `spawn`, `trigger`, `npc`, `patrol`, `prop_glb`, `sprite_2d`, `light`
+  * `primitive` (`shape`: `box` | `plane` | `sphere`, `heightY`, `elevationY`, `color`, `emissive`, `blocksMovement`)
 
 Every game provides a pure-JSON `game.manifest.json` validated at startup and in tests by `validateGameManifest` (see [contracts.ts](../packages/stapler-engine/src/types/contracts.ts) and [ManifestValidator.ts](../packages/stapler-engine/src/core/ManifestValidator.ts)).
 

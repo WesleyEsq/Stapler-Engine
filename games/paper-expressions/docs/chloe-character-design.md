@@ -77,18 +77,16 @@ Chloe's hair is the **most common point of failure** in AI generations and off-m
 
 Anchored to `Chloe.svg` and matched in `cg_unua_desk_chloe.png` (lighting-adjusted per scene):
 
-| Feature | Base Hex | Shadow / Accent Hex | Notes |
-| :--- | :--- | :--- | :--- |
-| Hair (soft copper-orange) | `#c87137` | Warm deeper copper | Soft, smooth crown/sides; 3 wavy forehead bangs; gently tapered chin-length ends |
-| Skin | `#deaa87` | Subtle warm taupe shadow | Soft cast shadow under chin |
-| Eyes & Brows | `#483737` | — | Dark brown-charcoal, not harsh `#000000` |
-| Rose Hairpin | `#800000` | `#550000` (inner spiral) | Framed by `#225500` leaves |
-| Winter Coat | `#a40000` / `#880000` | `#780000` / `#4d0000` | Deep cozy crimson, 5 dark-red buttons |
-| Collar & Cuffs | `#280b0b` | — | Compact collar, thin wrist bands |
-| Skirt (unpleated) | `#483e37` | Darker olive-brown | Clean A-line trapezoid |
-| Tights / Leggings | `#6c5d53` | Subtle hem shadow | Warm muted taupe-brown |
-| Shoes / Flats | `#333333` | Dark charcoal | Low rounded profile |
-| Paper Cutout Border (SVG) | `#f9f9f9` | — | In-game 2.5D sprites only |
+* **Hair (soft copper-orange):** `#c87137` (shadow: warm deeper copper) — Soft, smooth crown/sides; 3 wavy forehead bangs; gently tapered chin-length ends.
+* **Skin:** `#deaa87` (shadow: subtle warm taupe shadow) — Soft cast shadow under chin.
+* **Eyes & Brows:** `#483737` — Dark brown-charcoal, not harsh `#000000`.
+* **Rose Hairpin:** `#800000` (inner spiral: `#550000`) — Framed by `#225500` leaves.
+* **Winter Coat:** `#a40000` / `#880000` (shadow: `#780000` / `#4d0000`) — Deep cozy crimson, 5 dark-red buttons.
+* **Collar & Cuffs:** `#280b0b` — Compact collar, thin wrist bands.
+* **Skirt (unpleated):** `#483e37` (shadow: darker olive-brown) — Clean A-line trapezoid.
+* **Tights / Leggings:** `#6c5d53` (shadow: subtle hem shadow) — Warm muted taupe-brown.
+* **Shoes / Flats:** `#333333` (shadow: dark charcoal) — Low rounded profile.
+* **Paper Cutout Border (SVG):** `#f9f9f9` — In-game 2.5D sprites only.
 
 ---
 
@@ -96,11 +94,17 @@ Anchored to `Chloe.svg` and matched in `cg_unua_desk_chloe.png` (lighting-adjust
 
 Use `cg_unua_desk_chloe.png` — **not** the files below — as the model sheet when creating new Chloe assets:
 
-| File | Matches Canonical Design | Off-Model Drift to Avoid Copying |
-| :--- | :--- | :--- |
-| [cg_chloe_bus_stop.png](../public/assets/cgs/cg_chloe_bus_stop.png) *(and [concept-art copy](../assets-src/concept-art/environments/cg_chloe_bus_stop.png))* | **Updated to match canonical design:** rose on viewer's left, soft hair with three wavy forehead bangs, half-lidded sleepy eyes, flared buttoned crimson coat, unpleated olive skirt, mitten hands, and low dark charcoal-black shoes. | None (reworked rainy bus stop CG now matches `cg_unua_desk_chloe.png`). |
-| [cg_chloe_stair_fall_robot.png](../assets-src/concept-art/environments/cg_chloe_stair_fall_robot.png) | **Updated to match canonical design:** properly scaled against a full-sized concrete stairwell, slender build, downward head pitch with forward-draping soft hair, rose on viewer's left, intact arms/mitten hands, flared 5-button crimson coat, unpleated olive skirt, low dark charcoal-black shoes, and single cleanly detached foot with 3 minimal wires. | Next regeneration pass (pending image-gen quota): make the mood less bleak, lower the camera so the bottom ~30% is open landing floor for the dialogue box, light just the left side with clean white window daylight, and keep the right side darker with warm yellow light spilling from the hallway. |
-| [cg_chloe_window_snow_owl.png](../assets-src/concept-art/environments/cg_chloe_window_snow_owl.png) | Warm palette, rose on viewer's left. | **Largest drift:** tight fitted jacket with slant pockets and thick rolled cuffs/oversized collar; **pleated** skirt; **5-finger anatomical hands**; exposed ear; generic helmet-like bob losing her soft three-wave bangs and gentle tapered ends; bright wide-open oval eyes. |
+### [cg_chloe_bus_stop.png](../public/assets/cgs/cg_chloe_bus_stop.png) *(and [concept-art copy](../assets-src/concept-art/environments/cg_chloe_bus_stop.png))*
+* **Matches Canonical Design:** Updated to match canonical design — rose on viewer's left, soft hair with three wavy forehead bangs, half-lidded sleepy eyes, flared buttoned crimson coat, unpleated olive skirt, mitten hands, and low dark charcoal-black shoes.
+* **Off-Model Drift:** None (reworked rainy bus stop CG now matches `cg_unua_desk_chloe.png`).
+
+### [cg_chloe_stair_fall_robot.png](../assets-src/concept-art/environments/cg_chloe_stair_fall_robot.png)
+* **Matches Canonical Design:** Updated to match canonical design — properly scaled against a full-sized concrete stairwell, slender build, downward head pitch with forward-draping soft hair, rose on viewer's left, intact arms/mitten hands, flared 5-button crimson coat, unpleated olive skirt, low dark charcoal-black shoes, and single cleanly detached foot with 3 minimal wires.
+* **Planned Polish / Drift Notes:** Next regeneration pass (pending image-gen quota): make the mood less bleak, lower the camera so the bottom ~30% is open landing floor for the dialogue box, light just the left side with clean white window daylight, and keep the right side darker with warm yellow light spilling from the hallway.
+
+### [cg_chloe_window_snow_owl.png](../assets-src/concept-art/environments/cg_chloe_window_snow_owl.png)
+* **Matches Canonical Design:** Warm palette, rose on viewer's left.
+* **Off-Model Drift (Largest Drift — Do Not Copy):** Tight fitted jacket with slant pockets and thick rolled cuffs/oversized collar; **pleated** skirt; **5-finger anatomical hands**; exposed ear; generic helmet-like bob losing her soft three-wave bangs and gentle tapered ends; bright wide-open oval eyes.
 
 ---
 

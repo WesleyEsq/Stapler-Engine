@@ -16,11 +16,15 @@ v1 assumed an LLM could author full character SVGs from scratch in raw XML as lo
 
 ## 2. Division of Responsibilities
 
-| Asset Type | Who Designs Base Art | What the AI Pipeline Does |
-| :--- | :--- | :--- |
-| **Main Cast** | **Developer by hand in Inkscape** | Inspects true visual bounds (`svg:inspect`), rigs into semantic groups without shifting pixels (`svg:rig`), applies light polish + snug `#f9f9f9` border (`svg:border`), and generates simple puppet animations/expressions (`svg:pose` + `svg:pack`). |
-| **Generic / Background NPCs & Simple 2D Props** | **AI starting from `base_npc.svg`** | Clones `tools/svg/templates/base_npc.svg` (`svg:npc`), customizes palette and simple geometric hair/clothing layers on top of the pre-rigged figure, borders, and previews. Never draws a body from scratch. |
-| **Art Direction & Course Correction** | **Developer Checkpoints** | Pauses and shows preview PNGs to the developer after **(1) base rig/polish or NPC decoration** and **(2) animation/expression sheet generation** before proceeding. |
+- **Main Cast**
+  - **Base art:** Developer by hand in Inkscape.
+  - **AI pipeline:** Inspects true visual bounds (`svg:inspect`), rigs into semantic groups without shifting pixels (`svg:rig`), applies light polish + snug `#f9f9f9` border (`svg:border`), and generates simple puppet animations/expressions (`svg:pose` + `svg:pack`).
+- **Generic / Background NPCs & Simple 2D Props**
+  - **Base art:** AI starting from `tools/svg/templates/base_npc.svg`.
+  - **AI pipeline:** Clones `base_npc.svg` (`svg:npc`), customizes palette and simple geometric hair/clothing layers on top of the pre-rigged figure, borders, and previews. Never draws a body from scratch.
+- **Art Direction & Course Correction**
+  - **Owner:** Developer checkpoints.
+  - **AI pipeline:** Pauses and shows preview PNGs after **(1) base rig/polish or NPC decoration** and **(2) animation/expression sheet generation** before proceeding.
 
 ---
 
