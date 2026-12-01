@@ -66,5 +66,49 @@ describe('validateGameManifest', () => {
     const badExplore = createValidManifest();
     delete (badExplore.environments.room as Record<string, unknown>).mapUrl;
     expect(() => validateGameManifest(badExplore)).toThrow(ManifestValidationError);
+
+    const badCam = createValidManifest();
+    badCam.environments.room.camera.fov = 0;
+    expect(() => validateGameManifest(badCam)).toThrow(ManifestValidationError);
+  });
+
+  it('rejects non-object roots, locale mismatches, mismatched keys, and invalid sprite/audio specs', () => {
+    expect(() => validateGameManifest(null)).toThrow(ManifestValidationError);
+    expect(() => validateGameManifest([])).toThrow(ManifestValidationError);
+
+    const badLocale = createValidManifest();
+    badLocale.supportedLocales = ['es'];
+    expect(() => validateGameManifest(badLocale)).toThrow(/defaultLocale/);
+
+    const badEnvId = createValidManifest();
+    badEnvId.environments.room.id = 'wrong_id';
+    expect(() => validateGameManifest(badEnvId)).toThrow(/must match its key/);
+
+    const badSfxCap = createValidManifest();
+    badSfxCap.maxConcurrentSfx = 0;
+    expect(() => validateGameManifest(badSfxCap)).toThrow(/maxConcurrentSfx/);
+
+    // Sprite with pngUrl only is accepted; sprite missing both svgUrl and pngUrl fails
+    const pngSprite = createValidManifest();
+    (pngSprite.sprites.hero as Record<string, unknown>).svgUrl = undefined;
+    (pngSprite.sprites.hero as Record<string, unknown>).pngUrl = '/assets/sprites/hero.png';
+    expect(validateGameManifest(pngSprite).sprites.hero?.pngUrl).toBe('/assets/sprites/hero.png');
+
+    const emptySprite = createValidManifest();
+    delete (emptySprite.sprites.hero as Record<string, unknown>).svgUrl;
+    expect(() => validateGameManifest(emptySprite)).toThrow(/svgUrl or pngUrl/);
+
+    // Audio entries require valid kind and at least one format URL
+    const validOgg = createValidManifest();
+    (validOgg.audio as Record<string, unknown>).bgm_main = { kind: 'bgm', ogg: '/audio/main.ogg' };
+    expect(validateGameManifest(validOgg).audio.bgm_main?.ogg).toBe('/audio/main.ogg');
+
+    const emptyAudio = createValidManifest();
+    (emptyAudio.audio as Record<string, unknown>).click = { kind: 'sfx' };
+    expect(() => validateGameManifest(emptyAudio)).toThrow(/at least one audio URL/);
+
+    const badAudioKind = createValidManifest();
+    (badAudioKind.audio as Record<string, unknown>).bad = { kind: 'ambient', ogg: '/a.ogg' };
+    expect(() => validateGameManifest(badAudioKind)).toThrow(/kind must be/);
   });
 });

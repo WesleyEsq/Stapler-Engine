@@ -1,5 +1,6 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { TileMapBuilder, parseTiledMap } from './TileMapBuilder';
+import { TileMapBuilder, parseTiledMap, wallSegmentToAabbs } from './TileMapBuilder';
 
 function createSampleLShapedTmj() {
   // 4x3 L-shaped map: top-right 2x1 cells (col 2,3 row 0) are void (GID 0)
@@ -260,5 +261,116 @@ describe('TileMapBuilder & parseTiledMap', () => {
     expect(built.navGrid.isBlockedAt(1.5, 0.25, 0.2, { ignoreCircles: true })).toBe(true);
     // Non-blocking rug leaves (0.5, 1.5) walkable
     expect(built.navGrid.isBlockedAt(0.5, 1.5, 0.2, { ignoreCircles: true })).toBe(false);
+  });
+
+  it('masks Tiled flip bits, builds diagonal polyline wall AABB chains, maps floorAtlas UVs, and parses prop/sprite/light objects', () => {
+    // Upper flip/rotation bit (0x80000000) combined with GID 2
+    const flippedGid = (0x80000000 | 2) >>> 0;
+    const raw = {
+      width: 3,
+      height: 2,
+      tilewidth: 32,
+      tileheight: 32,
+      layers: [
+        { name: 'floor', type: 'tilelayer', data: [1, flippedGid, 3, 4, 0, 1] },
+        {
+          name: 'interior_walls',
+          type: 'objectgroup',
+          objects: [
+            {
+              id: 50,
+              name: 'diag_wall',
+              x: 0,
+              y: 0,
+              polyline: [
+                { x: 0, y: 0 },
+                { x: 64, y: 32 },
+              ],
+              properties: [
+                { name: 'height', type: 'float', value: 2.0 },
+                { name: 'thickness', type: 'float', value: 0.2 },
+              ],
+            },
+          ],
+        },
+        {
+          name: 'objects',
+          type: 'objectgroup',
+          objects: [
+            {
+              id: 60,
+              name: 'desk_glb',
+              type: 'prop_glb',
+              x: 32,
+              y: 0,
+              width: 32,
+              height: 16,
+              properties: [
+                { name: 'modelUrl', type: 'string', value: '/models/desk.glb' },
+                { name: 'scale', type: 'float', value: 1.5 },
+              ],
+            },
+            {
+              id: 61,
+              name: 'ghost_glb',
+              type: 'prop_glb',
+              x: 0,
+              y: 0,
+              width: 32,
+              height: 32,
+              properties: [
+                { name: 'modelUrl', type: 'string', value: '/models/fog.glb' },
+                { name: 'collider', type: 'string', value: 'none' },
+              ],
+            },
+            {
+              id: 62,
+              name: 'lamp',
+              type: 'light',
+              x: 48,
+              y: 16,
+              properties: [
+                { name: 'lightType', type: 'string', value: 'point' },
+                { name: 'intensity', type: 'float', value: 6 },
+                { name: 'heightY', type: 'float', value: 2.5 },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    const parsed = parseTiledMap(raw);
+    expect(parsed.floorGids[1]).toBe(2); // Flip bit masked out cleanly
+    expect(parsed.props).toHaveLength(2);
+    expect(parsed.props[0]?.collider).toEqual({ id: 'prop:desk_glb', minX: 1, maxX: 2, minZ: 0, maxZ: 0.5 });
+    expect(parsed.props[1]?.collider).toBeUndefined();
+    expect(parsed.lights).toHaveLength(1);
+    expect(parsed.lights[0]).toMatchObject({ type: 'point', intensity: 6, position: [1.5, 2.5, 0.5] });
+
+    // Diagonal polyline splits into a chain of overlapping AABBs
+    expect(parsed.interiorWalls).toHaveLength(1);
+    const diagBoxes = wallSegmentToAabbs(parsed.interiorWalls[0]!);
+    expect(diagBoxes.length).toBeGreaterThan(2);
+
+    // Building with a 2x2 tileset atlas assigns tile-atlas UVs cleanly
+    const built = TileMapBuilder.build(parsed, {
+      floorAtlas: { texture: new THREE.Texture(), columns: 2, rows: 2, firstGid: 1 },
+    });
+    const uvs = built.floorMesh.geometry.getAttribute('uv');
+    // Tile 0 (GID 1 -> col 0, row 0): u in [0, 0.5], v in [0.5, 1.0]
+    expect(uvs.getX(0)).toBeCloseTo(0, 5);
+    expect(uvs.getY(0)).toBeCloseTo(1, 5);
+    expect(uvs.getX(2)).toBeCloseTo(0.5, 5);
+    expect(uvs.getY(2)).toBeCloseTo(0.5, 5);
+    // Tile 1 (GID 2 -> col 1, row 0): u in [0.5, 1.0]
+    expect(uvs.getX(4)).toBeCloseTo(0.5, 5);
+    expect(uvs.getX(6)).toBeCloseTo(1.0, 5);
+
+    // Missing or wrong-length floor layer fails clearly
+    expect(() => parseTiledMap({ width: 2, height: 2, layers: [] })).toThrow(/missing required "floor"/);
+    expect(() =>
+      parseTiledMap({ width: 2, height: 2, layers: [{ name: 'floor', type: 'tilelayer', data: [1] }] }),
+    ).toThrow(/does not match map size/);
   });
 });

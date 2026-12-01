@@ -11,6 +11,7 @@ This repository uses two lightweight layers of AI agent guidance:
 
 - [stapler-svg](./skills/stapler-svg/SKILL.md) — Inspecting, rigging, bordering, animating, previewing, or PNG-baking character/NPC SVGs with `tools/svg/`.
 - [stapler-content](./skills/stapler-content/SKILL.md) — Authoring Tiled `.tmj` maps, `.dlg` visual novel scripts, locale JSONs, and `game.manifest.json` entries.
+- [stapler-testing](./skills/stapler-testing/SKILL.md) — Writing deterministic Node-only Vitest unit tests for engine business logic and game portability gates.
 
 ## Guidelines for Adding Skills
 

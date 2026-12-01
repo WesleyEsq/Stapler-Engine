@@ -72,4 +72,23 @@ describe('TypewriterText & TypewriterController', () => {
     expect(tw.getVisibleText()).toBe('Hmm. Yes! Indeed.');
     expect(tw.isComplete()).toBe(true);
   });
+
+  it('handles revealAll(), empty-box appendText(), and consecutive wait/click-pause tags', () => {
+    const tw = new TypewriterController(20);
+    tw.appendText('First{w=0}{w=0.2}{p}Second');
+    tw.update(0.25); // Reveals "First" (5 chars) and hits {w=0.2}
+    expect(tw.getVisibleText()).toBe('First');
+    expect(tw.isWaitingForInput()).toBe(false);
+
+    // Waiting finishes and stops at {p}
+    tw.update(0.25);
+    expect(tw.isPausedForClick()).toBe(true);
+    expect(tw.isWaitingForInput()).toBe(true);
+
+    // revealAll() reveals the full text regardless of remaining pauses/waits
+    tw.revealAll();
+    expect(tw.getVisibleText()).toBe('FirstSecond');
+    expect(tw.isComplete()).toBe(true);
+    expect(tw.isPausedForClick()).toBe(false);
+  });
 });

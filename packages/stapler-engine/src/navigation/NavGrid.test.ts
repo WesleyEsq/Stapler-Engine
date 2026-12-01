@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NavGrid } from './NavGrid';
+import { NavGrid, circleIntersectsAabb } from './NavGrid';
 
 describe('NavGrid', () => {
   it('blocks outer boundaries, blocked tiles, static AABBs, and circular NPC blockers', () => {
@@ -45,5 +45,27 @@ describe('NavGrid', () => {
 
     // Wide clear path well away from tile (2, 2) succeeds
     expect(grid.hasLineOfSight(0.5, 0.5, 4.5, 0.5, 0.28)).toBe(true);
+  });
+
+  it('validates dimensions/cell lengths, removes circle blockers, finds nearest walkable points, and checks circleIntersectsAabb', () => {
+    expect(() => new NavGrid(0, 4)).toThrow(/must be positive/);
+    expect(() => new NavGrid(3, 3, new Uint8Array(5))).toThrow(/does not match/);
+
+    expect(circleIntersectsAabb(0.8, 0.5, 0.3, 1.0, 2.0, 0.0, 1.0)).toBe(true);
+    expect(circleIntersectsAabb(0.6, 0.5, 0.3, 1.0, 2.0, 0.0, 1.0)).toBe(false);
+
+    const grid = new NavGrid(6, 6);
+    grid.setTileBlocked(2, 2, true);
+    grid.setCircleBlocker({ id: 'npc:1', x: 3.5, z: 3.5, radius: 0.3 });
+    expect(grid.getCircleBlockers()).toHaveLength(1);
+    expect(grid.isBlockedAt(3.6, 3.5, 0.28)).toBe(true);
+
+    grid.removeCircleBlocker('npc:1');
+    expect(grid.getCircleBlockers()).toHaveLength(0);
+    expect(grid.isBlockedAt(3.6, 3.5, 0.28)).toBe(false);
+
+    const nearest = grid.findNearestWalkablePoint(2.5, 2.5, 0.28, 3);
+    expect(nearest).not.toBeNull();
+    expect(grid.isBlockedAt(nearest!.x, nearest!.z, 0.28, { ignoreCircles: true })).toBe(false);
   });
 });

@@ -59,5 +59,25 @@ describe('SfxConcurrencyLimiter', () => {
     expect(resolveAudioCandidateUrls({ kind: 'sfx', ogg: '/audio/click.ogg' }, 'opus')).toEqual([
       '/audio/click.ogg',
     ]);
+    // Deduplicates identical URLs across fields
+    expect(
+      resolveAudioCandidateUrls(
+        { kind: 'sfx', opus: '/audio/shared.ogg', ogg: '/audio/shared.ogg', mp3: '/audio/shared.mp3' },
+        'opus',
+      ),
+    ).toEqual(['/audio/shared.ogg', '/audio/shared.mp3']);
+  });
+
+  it('drops overflow when maxQueueSize is 0, protects higher-priority active SFX, and resets on clear()', () => {
+    const limiter = new SfxConcurrencyLimiter({ maxConcurrent: 1, maxQueueSize: 0 });
+    expect(limiter.requestPlay('boss_hit', 100, 5).status).toBe('play');
+
+    // Lower priority cannot steal higher-priority active slot and drops when queue is 0
+    expect(limiter.requestPlay('footstep', 110, 1).status).toBe('dropped');
+    expect(limiter.getActiveCount()).toBe(1);
+
+    limiter.clear();
+    expect(limiter.getActiveCount()).toBe(0);
+    expect(limiter.getQueuedCount()).toBe(0);
   });
 });

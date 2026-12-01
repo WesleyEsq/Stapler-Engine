@@ -21,6 +21,7 @@ Monorepo for `@stapler/engine` (reusable 2.5D TypeScript + Three.js narrative/po
 - **Engine architecture & schemas:** [docs/architecture.md](./docs/architecture.md)
 - **SVG & PNG asset pipeline:** [docs/svg-asset-pipeline.md](./docs/svg-asset-pipeline.md) (use the `stapler-svg` skill for SVG edits/animations)
 - **Authoring rooms, `.dlg` scripts, locales & manifests:** use the `stapler-content` skill
+- **Writing or expanding engine/game unit tests:** use the `stapler-testing` skill
 - ***Paper expressions* design & canonical Chloe model sheet:** [games/paper-expressions/docs/game-design.md](./games/paper-expressions/docs/game-design.md) and [games/paper-expressions/docs/chloe-character-design.md](./games/paper-expressions/docs/chloe-character-design.md) (always check before generating or reviewing Chloe CGs/portraits)
 
 ## Verification Commands

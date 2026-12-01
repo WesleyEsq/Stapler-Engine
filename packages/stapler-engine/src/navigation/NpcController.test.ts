@@ -164,4 +164,36 @@ describe('NpcController', () => {
     controller.update(0.1, { mode: 'DIALOGUE', playerPos: { x: 1, z: 1 } });
     expect(sprite.getCurrentAnimation()).toBe('idle_back');
   });
+
+  it('wraps cleanly from last waypoint to first in loop mode and removes NavGrid circle blockers on clear()', () => {
+    const grid = new NavGrid(10, 10);
+    const controller = new NpcController({ navGrid: grid });
+    const sprite = createTestSprite(2, 2);
+
+    controller.addNpc({
+      id: 'patroller',
+      sprite,
+      patrolPath: [
+        { x: 2, z: 2 },
+        { x: 4, z: 2 },
+        { x: 4, z: 4 },
+      ],
+      patrolMode: 'loop',
+      moveSpeed: 4.0,
+      waitAtWaypointSec: 0,
+      solidRadius: 0.3,
+    });
+
+    // Walk full loop: (2,2) -> (4,2) -> (4,4) -> back toward (2,2)
+    for (let i = 0; i < 40; i += 1) {
+      controller.update(0.05, { mode: 'EXPLORE', playerPos: { x: 9, z: 9 } });
+    }
+    const pos = sprite.getPosition();
+    expect(Math.hypot(pos.x - 2, pos.z - 2)).toBeLessThan(2.5);
+    expect(grid.getCircleBlockers()).toHaveLength(1);
+
+    controller.clear();
+    expect(grid.getCircleBlockers()).toHaveLength(0);
+    expect(controller.getNpcPosition('patroller')).toBeUndefined();
+  });
 });

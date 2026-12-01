@@ -86,5 +86,41 @@ describe('ScriptParser', () => {
     expect(() => parseDialogueScript('@portrait top chloe idle')).toThrow(/Invalid portrait slot/);
     expect(() => parseDialogueScript('@cg bus_stop wipe')).toThrow(/Invalid @cg transition/);
     expect(() => parseDialogueScript('@bgm theme -1')).toThrow(/Invalid @bgm fade duration/);
+    expect(() => parseDialogueScript('@endif')).toThrow(/Unexpected @endif/);
+    expect(() => parseDialogueScript('@if a == true\n@else\n@else\n@endif')).toThrow(ScriptParseError);
+    expect(() => parseDialogueScript('@wait -0.5')).toThrow(ScriptParseError);
+    expect(() => parseDialogueScript('@portrait left hero idle up')).toThrow(ScriptParseError);
+    expect(() => parseDialogueScript('@transition')).toThrow(ScriptParseError);
+  });
+
+  it('parses numbers, strings, != operator, @voice, nested @if inside @else, and deduplicates extracted assets', () => {
+    const ast = parseDialogueScript(`
+      @set score -2.5
+      @set phase "evening"
+      @voice line_v1
+      @portrait left hero happy
+      @if phase != morning
+        @cg dusk fade
+        @if score == -2.5
+          @portrait left hero happy
+          say hero ok
+        @else
+          @cg dusk cut
+          say hero alt
+        @endif
+      @else
+        @if score == 0
+          say hero zero
+        @endif
+      @endif
+    `);
+
+    expect(ast[0]).toMatchObject({ type: 'set', flag: 'score', value: -2.5 });
+    expect(ast[1]).toMatchObject({ type: 'set', flag: 'phase', value: 'evening' });
+    expect(ast[2]).toMatchObject({ type: 'voice', voiceId: 'line_v1' });
+
+    const extracted = extractScriptAssets(ast);
+    expect(extracted.cgIds).toEqual(['dusk']);
+    expect(extracted.portraits).toEqual([{ character: 'hero', pose: 'happy' }]);
   });
 });

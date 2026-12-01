@@ -62,4 +62,19 @@ describe('Pathfinder', () => {
     const path = Pathfinder.findPath(grid, { x: 1.2, z: 1.4 }, { x: 8.7, z: 7.3 });
     expect(path).toEqual([{ x: 8.7, z: 7.3 }]);
   });
+
+  it('snaps a blocked click goal to the nearest reachable walkable point and respects smooth: false', () => {
+    const grid = new NavGrid(6, 6);
+    grid.setTileBlocked(4, 2, true);
+
+    // Clicking inside blocked tile (4, 2) resolves to a nearby walkable tile
+    const snapped = Pathfinder.findPath(grid, { x: 1.5, z: 2.5 }, { x: 4.5, z: 2.5 }, { agentRadius: 0.28 });
+    expect(snapped.length).toBeGreaterThanOrEqual(1);
+    const end = snapped[snapped.length - 1]!;
+    expect(grid.isBlockedAt(end.x, end.z, 0.28, { ignoreCircles: true })).toBe(false);
+
+    // smooth: false preserves intermediate grid waypoints instead of collapsing to 1 point
+    const rawPath = Pathfinder.findPath(grid, { x: 0.5, z: 0.5 }, { x: 4.5, z: 0.5 }, { smooth: false });
+    expect(rawPath.length).toBeGreaterThan(2);
+  });
 });
