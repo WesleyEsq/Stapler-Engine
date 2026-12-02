@@ -43,3 +43,4 @@ npm run svg:bake-png -- games/paper-expressions --dry-run
 - **SVG Asset & Spritesheet Pipeline:** [docs/svg-asset-pipeline.md](./docs/svg-asset-pipeline.md)
 - **Test Game (*Paper expressions*) Design:** [games/paper-expressions/docs/game-design.md](./games/paper-expressions/docs/game-design.md)
 - **Protagonist Design Sheet (Chloe Relay):** [games/paper-expressions/docs/chloe-character-design.md](./games/paper-expressions/docs/chloe-character-design.md)
+- **Supporting Character Sheet (Professor Unua):** [games/paper-expressions/docs/unua-character-design.md](./games/paper-expressions/docs/unua-character-design.md)

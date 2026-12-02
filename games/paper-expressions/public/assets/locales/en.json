@@ -37,10 +37,10 @@
     "assistant": "Lab Assistant"
   },
   "lines": {
-    "bus_stop_narration_01": "Cold equatorial morning air settles over the empty avenue.{w=0.35} Only the distant hum of a late bus breaks the silence.",
+    "bus_stop_narration_01": "Cold Central American morning air settles over the empty avenue.{w=0.35} Only the distant hum of a late bus breaks the silence.",
     "bus_stop_narration_02": "Press H or right-click at any time to hide the dialogue box and view the CG, or press Esc to pause and switch languages.",
     "bus_stop_chloe_01": "...Battery at eighty-four percent.{w=0.35} Still feels too early to pretend to be awake.",
-    "bus_stop_chloe_02": "Wait—if I miss the next bus, I'll walk into compilers class late again.{p} Keep it together, Chloe.",
+    "bus_stop_chloe_02": "Wait—if I miss the next bus, I'll be late for high school again.{p} Keep it together, Chloe.",
     "bus_stop_chloe_03": "Deep breath.{w=0.25} Even if I don't technically need oxygen, it helps blend in.",
     "unua_desk_narration_01": "Light snow drifts past the apartment window while papers pile around the green desk lamp.",
     "unua_desk_unua_01": "You're back late, Chloe.{w=0.35} Did you make it through the whole day without rattling a single cable loose?",

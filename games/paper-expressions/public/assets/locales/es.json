@@ -37,10 +37,10 @@
     "assistant": "Asistente"
   },
   "lines": {
-    "bus_stop_narration_01": "El aire frío de la mañana ecuatorial cubre la avenida vacía.{w=0.35} Solo el zumbido lejano de un autobús retrasado rompe el silencio.",
+    "bus_stop_narration_01": "El aire frío de la mañana centroamericana cubre la avenida vacía.{w=0.35} Solo el zumbido lejano de un autobús retrasado rompe el silencio.",
     "bus_stop_narration_02": "Pulsa H o clic derecho en cualquier momento para ocultar el cuadro de diálogo y ver el CG, o pulsa Esc para pausar y cambiar de idioma.",
     "bus_stop_chloe_01": "...Batería al ochenta y cuatro por ciento.{w=0.35} Sigue siendo demasiado temprano para fingir que estoy despierta.",
-    "bus_stop_chloe_02": "Espera... si pierdo el próximo autobús, volveré a llegar tarde a clase de compiladores.{p} Mantén la calma, Chloe.",
+    "bus_stop_chloe_02": "Espera... si pierdo el próximo autobús, volveré a llegar tarde al colegio.{p} Mantén la calma, Chloe.",
     "bus_stop_chloe_03": "Respira hondo.{w=0.25} Aunque técnicamente no necesite oxígeno, ayuda a pasar desapercibida.",
     "unua_desk_narration_01": "Una nieve ligera cae tras la ventana mientras los papeles se apilan alrededor de la lámpara verde del escritorio.",
     "unua_desk_unua_01": "Llegas tarde, Chloe.{w=0.35} ¿Lograste terminar el día sin que se soltara ningún cable?",

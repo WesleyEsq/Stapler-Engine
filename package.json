@@ -22,7 +22,9 @@
     "svg:preview": "python3 tools/svg/svg_preview.py",
     "svg:border": "python3 tools/svg/svg_border.py",
     "svg:pack": "python3 tools/svg/svg_pack.py",
-    "svg:bake-png": "python3 tools/svg/svg_bake_png.py"
+    "svg:bake-png": "python3 tools/svg/svg_bake_png.py",
+    "cg:cutout": "python3 tools/cg/cg_cutout.py",
+    "cg:compose": "python3 tools/cg/cg_compose.py"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",
