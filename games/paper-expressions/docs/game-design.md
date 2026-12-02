@@ -1,54 +1,83 @@
-# *Paper expressions* — Game Design Overview
+# Paper expressions — Game Design Overview
 
-Related: [chloe-character-design.md](./chloe-character-design.md), [unua-character-design.md](./unua-character-design.md), [architecture.md](../../../docs/architecture.md), [svg-asset-pipeline.md](../../../docs/svg-asset-pipeline.md)
+Related docs:
+- [art-style-guide.md](./art-style-guide.md)
+- [chloe-character-design.md](./chloe-character-design.md)
+- [unua-character-design.md](./unua-character-design.md)
+- [ada-character-design.md](./ada-character-design.md)
+- [architecture.md](../../../docs/architecture.md)
+- [svg-asset-pipeline.md](../../../docs/svg-asset-pipeline.md)
 
----
+## Premise and Setting
 
-## 1. Premise & Setting
+Paper expressions is a short (~15 minute) 2.5D point-and-click and visual novel prologue set in a tropical nation after global cooling brought cold weather and light snow to the tropics, along with a sharp decline in the human population.
 
-*Paper expressions* is a focused ~15-minute 2.5D point-and-click / visual-novel prologue set in **Central America** after global cooling brought cold weather and light snow to the tropics—and caused a severe decline in the human population.
+The story follows a day in the life of Chloe Relay, a sleepy android heading from her apartment to her high school computer science class. Early on, she falls down the stairs and reveals to the player that she is a robot. From there she tries to get through her chilly school day without blowing her cover, attends class, and goes home to the professor who built her.
 
-The story follows a day in the life of **Chloe Relay**, a sleepy android going from her apartment to her **high school** computer science class, who falls downstairs and reveals to the player that she is a robot. She then goes about her chilly day trying to blend in without getting caught, attending class, and returning home, where she is greeted by the professor who invented her.
+Chloe is part of a state-backed program to repopulate the cold, underpopulated country with androids who can blend into everyday society.
 
-> Chloe is an android built to infiltrate everyday society as part of a state-backed scheme to repopulate the cold, underpopulated Central American country with robots.
+## Target Environments and Prologue Goals
 
----
+The prologue moves through a compact day cycle across 6 rooms, plus illustrated visual novel intro and outro scenes:
 
-## 2. Target Environments & Prologue Goals
+- High-floor apartment hallway (apt_hallway_high)
+- Lower-floor apartment hallway (apt_hallway_low)
+- Front road (front_road) — cold street with light snow patches
+- High school campus (campus) — chilly outdoor grounds with light snow
+- Classroom (classroom)
+- Apartment interior (apt_interior)
 
-1. **Prologue Loop:** The character moves scene-to-scene through a compact day cycle across 6 target environments (plus illustrated VN intro/outro scenes):
-   - High-floor tower apartment hallway (`apt_hallway_high`)
-   - Lower-floor tower apartment hallway (`apt_hallway_low` — similar layout, different doors)
-   - Front road (`front_road` — cold exterior street with light snow patches)
-   - High school grounds / campus (`campus` — chilly outdoor high school grounds with light snow)
-   - Classroom (`classroom`)
-   - Apartment interior (`apt_interior`)
-2. **Design Goals:**
-   - Traverse every environment via walk-over zones, door interactions, and `.dlg` `@transition` directives.
-   - Showcase multi-NPC dialogue, portrait expression swaps, and conditional `@if`/`@set` story flags.
-   - Demonstrate a full day cycle and battle-test Stapler Engine's declarative JSON/Tiled/SVG architecture.
+Design goals for the vertical slice:
+- Move between every room via walk-over zones, door interactions, and dialogue transitions.
+- Show multi-NPC dialogue, portrait expression swaps, and conditional story flags.
+- Run a complete day cycle and test Stapler Engine's declarative JSON, Tiled, and SVG setup.
 
----
+## Visual Direction and Workflow
 
-## 3. Visual Art Direction & Asset Workflow
+The game uses two art tiers that share the same palettes, silhouettes, and black eyes (full rules in [art-style-guide.md](./art-style-guide.md)):
 
-* **Style Anchor:** Lineless, flat-shaded geometric vector shapes inside a crisp `#f9f9f9` paper-cutout border (anchored by [Chloe.svg](../assets-src/concept-art/Chloe.svg) and [unua.svg](../public/assets/sprites/unua.svg)), authored natively in Inkscape SVGs (`viewBox="0 0 100 100"`, shoes/boots anchored cleanly near `y = 96` for consistent 3D grounding) and contrasted against cool, lightly snowy exterior environments and warm interior lighting.
-* **Authoring Split (Human-First + AI-Assisted):**
-  - **Main Characters:** Designed by hand in Inkscape by the developer, then rigged into semantic groups, lightly polished, bordered, and given simple puppet walk/idle animations and facial expressions through `tools/svg/` with developer feedback checkpoints.
-  - **Background NPCs:** Built by decorating a shared pre-rigged base mannequin (`tools/svg/templates/base_npc.svg`) with winter clothing, hair, and palettes rather than drawing figures from scratch.
-* **Character Variety:** Characters share the same clean geometric paper-cutout language and flat shading while staying visually distinct through varied heights, silhouettes (winter coats, scarves, skirts, engineer jackets), hairstyles, signature eye/brow geometry, and distinct color palettes legible against pale snow.
+1. In-world 3D room sprites (locked):
+   Lineless, flat-shaded Inkscape SVGs inside a crisp #f9f9f9 white paper-cutout border (100x100 viewBox, feet grounded near y = 96). These white-bordered sprites stay permanent for exploration.
 
----
+2. CGs, turnarounds, and storytelling art:
+   Heavily Ligne Claire with an indie 2D animation twist (not anime). Around 3.5 to 4 heads tall, crisp dark ink outlines, minimal dot noses, black eyes, simplified 5-finger hands, flat color fills with a single hard cel shadow, and moody wintry/brutalist lighting.
 
-## 4. Cast
+How assets are made:
+- Main character sprites are drawn by hand in Inkscape, then rigged, bordered, and animated with tools/svg/ using developer review checkpoints.
+- Background NPCs start from the pre-rigged mannequin (tools/svg/templates/base_npc.svg) decorated with winter clothes and palettes.
+- Illustrated CGs and external artist work follow art-style-guide.md and each character's turnaround sheet.
 
-### Main Character: Chloe Relay
-* **Role:** A warm-toned android, extremely humanlike—aside from her **square flower** hairpin, which is secretly an antenna. Her internal robotics are uncovered after her stair fall.
-* **Personality:** Sleepy, quiet, slightly distant personality, trying (and awkwardly struggling) to fit into cold everyday **high school** life without standing out. Soft expression and barely smiling.
-* **Quirk:** Cannot eat or drink (including hot drinks in the cold weather), which creates awkward problems for maintaining normalcy.
-* **Canonical Visual Notes:** Hand-drawn [chloe.svg](../public/assets/sprites/chloe.svg) and the in-game portraits reflect her **short inward-curling bob with exactly three bangs** and **square flower antenna** on her right temple (viewer's left). Full visual spec and CG revision notes: [chloe-character-design.md](./chloe-character-design.md).
+## Cast
 
-### Supporting Cast
-* **Professor Unua:** Named after *"first"* in Esperanto — an earlier-generation robot herself (loosely inspired by Adachi Rei), working indoors as a state-funded **mechatronics engineer**. Although she shares Chloe's petite sprite height tier (`worldHeight: 2.10` vs. `2.05`) and is **flat-chested**, she is proportioned and carried as a **conventionally attractive young adult** (older than high-school Chloe). Her outfit intentionally **covers her robotic seams** while leaving smooth, normal-looking bare legs exposed (she is indoors and unaffected by the cold): an open, waist/high-hip-length **gray-white field-technician jacket** with a **black collar**, **rectangular work pockets**, and cuffed wrists, worn over a fitted **dark turtleneck shirt with a plain flat red circle printed on the chest**, an unpleated dark skirt, short taupe socks, and dark shoes. Contrastingly, she is stuck with **two comically blunt asymmetric antennas** she dislikes (a triangular wedge on her right / viewer's left, and a straight flat-tipped rod on her left / viewer's right) set in a **vivid red above-the-neck bixie-bob** (bob volume with choppy pixie ends). Full visual spec: [unua-character-design.md](./unua-character-design.md); sprite anchor: [unua.svg](../public/assets/sprites/unua.svg).
-* **Ada Nudos:** A friendly **high school** classmate who invites Chloe to lunch and has to do a group project with her. Wears a green beret, oversized round glasses, messy orange hair with a pencil tucked behind her ear, a mint-green collared shirt, dark flat skirt, white socks, brown shoes, and a tan crossbody satchel.
-* **Professor Turrialba:** Chloe's **high school** computer science / programming teacher, an older guy with a beard who assigns tons of work.
+### Chloe Relay (Main Character)
+A warm-toned, sleepy android trying to pass as an ordinary high school student. Her only outward tell is the square flower hairpin on her head, which is actually a disguised antenna. Her robotics stay hidden until her stair fall pops her boot off and exposes a clean hollow cylindrical joint at her ankle.
+
+She is quiet, slightly distant, and usually has a soft, barely-smiling expression. Because she cannot eat or drink (even hot drinks in cold weather), normal social moments like school lunch are awkward for her.
+
+References:
+- Sprite: [chloe.svg](../public/assets/sprites/chloe.svg)
+- Turnaround: [chloe_reference.jpeg](../assets-src/concept-art/chloe_reference.jpeg)
+- Full sheet: [chloe-character-design.md](./chloe-character-design.md)
+
+### Professor Unua
+Named after "first" in Esperanto. She is a state-funded mechatronics engineer, Chloe's creator, and an earlier-generation android prototype herself (loosely inspired by Adachi Rei).
+
+She is roughly the same small height as Chloe (2.10 vs 2.05 worldHeight), but carries herself as a focused young adult. Because she is an android who works indoors, her atire is composed of an open waist-length gray field-tech jacket (dark collar, dark cuffs, angled pockets, flat crimson circle on the left chest), a fitted dark turtleneck, a dark skirt, short taupe socks, and dark lace-up shoes. Her clothes hide her seams, while two clunky asymmetric antennas stick out of her vivid red hair—something she dislikes, and the reason she disguised Chloe's antenna as a flower.
+
+References:
+- Sprite: [unua.svg](../public/assets/sprites/unua.svg)
+- Turnaround: [unua_reference.jpeg](../assets-src/concept-art/unua_reference.jpeg)
+- Full sheet: [unua-character-design.md](./unua-character-design.md)
+
+### Ada Nudos
+
+A human high school classmate and kind-of friend of Chloe. She talks to Chloe, goes to lunch with her, and pairs up on a group project, though they don't know each other very well.
+
+Ada is basically just a normal teenage girl, meant to contrast with the robots. She likes bird watching, baking, listening to music, drawing, the color green, and Chloe. She wears a forest-green knit beanie over wavy brown hair, round glasses, headphones around her neck, an open olive jacket over a cream ribbed sweater, a tan crossbody satchel, dark ribbed pants, and brown lace-up boots.
+
+References:
+- Turnaround: [Ada_Reference.jpg](../assets-src/concept-art/Ada_Reference.jpg)
+- Full sheet: [ada-character-design.md](./ada-character-design.md)
+
+### Professor Turrialba
+Chloe's high school computer science and programming teacher. An older guy with a beard who assigns tons of work.
