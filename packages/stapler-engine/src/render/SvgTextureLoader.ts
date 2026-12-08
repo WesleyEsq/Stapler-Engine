@@ -7,6 +7,42 @@ export interface SvgRasterizeOptions {
   height: number;
   scope?: AssetScope;
   cacheKey?: string;
+  /** Enables crisp nearest-neighbor pixel-art filtering and disables mipmaps/smoothing. */
+  pixelArt?: boolean;
+}
+
+/** Builds a deterministic cache key distinguishing smooth vs pixel-art rasterization. */
+export function buildTextureCacheKey(
+  url: string,
+  options: Pick<SvgRasterizeOptions, 'width' | 'height' | 'pixelArt' | 'cacheKey'>,
+): string {
+  if (options.cacheKey) {
+    return options.cacheKey;
+  }
+  const mode = options.pixelArt ? 'px' : 'smooth';
+  return `tex:${url}:${options.width}x${options.height}:${mode}`;
+}
+
+/**
+ * Configures Three.js texture sampling for either crisp pixel-art sprites
+ * (`NearestFilter`, no mipmaps) or smooth high-DPI vector/illustrated sprites.
+ */
+export function applyTextureSampling<T extends THREE.Texture>(
+  texture: T,
+  pixelArt = false,
+): T {
+  texture.colorSpace = THREE.SRGBColorSpace;
+  if (pixelArt) {
+    texture.minFilter = THREE.NearestFilter;
+    texture.magFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+  } else {
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.generateMipmaps = true;
+  }
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /**
@@ -18,7 +54,8 @@ export class SvgTextureLoader {
   constructor(private readonly assets: AssetManager) {}
 
   async load(url: string, options: SvgRasterizeOptions): Promise<THREE.CanvasTexture> {
-    const key = options.cacheKey ?? `tex:${url}:${options.width}x${options.height}`;
+    const pixelArt = options.pixelArt === true;
+    const key = buildTextureCacheKey(url, options);
     const cached = this.assets.getTexture(key);
     if (cached instanceof THREE.CanvasTexture) {
       return cached;
@@ -42,6 +79,7 @@ export class SvgTextureLoader {
     }
 
     ctx.clearRect(0, 0, options.width, options.height);
+    ctx.imageSmoothingEnabled = !pixelArt;
     // Preserve aspect ratio centered within the target canvas, anchored at bottom
     const scale = Math.min(options.width / img.width, options.height / img.height);
     const drawW = img.width * scale;
@@ -50,12 +88,7 @@ export class SvgTextureLoader {
     const drawY = options.height - drawH;
     ctx.drawImage(img, drawX, drawY, drawW, drawH);
 
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    texture.magFilter = THREE.LinearFilter;
-    texture.generateMipmaps = true;
-    texture.needsUpdate = true;
+    const texture = applyTextureSampling(new THREE.CanvasTexture(canvas), pixelArt);
 
     this.assets.cacheTexture(key, texture, options.scope ?? 'scene');
     return texture;

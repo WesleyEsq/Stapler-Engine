@@ -98,6 +98,22 @@ describe('validateGameManifest', () => {
     delete (emptySprite.sprites.hero as Record<string, unknown>).svgUrl;
     expect(() => validateGameManifest(emptySprite)).toThrow(/svgUrl or pngUrl/);
 
+    // Optional pixelArt and groundOffset validation
+    const pixelSprite = createValidManifest();
+    (pixelSprite.sprites.hero as Record<string, unknown>).pixelArt = true;
+    (pixelSprite.sprites.hero as Record<string, unknown>).groundOffset = 0;
+    const validatedPixel = validateGameManifest(pixelSprite);
+    expect(validatedPixel.sprites.hero?.pixelArt).toBe(true);
+    expect(validatedPixel.sprites.hero?.groundOffset).toBe(0);
+
+    const badPixelArt = createValidManifest();
+    (badPixelArt.sprites.hero as Record<string, unknown>).pixelArt = 'yes';
+    expect(() => validateGameManifest(badPixelArt)).toThrow(/pixelArt/);
+
+    const badGroundOffset = createValidManifest();
+    (badGroundOffset.sprites.hero as Record<string, unknown>).groundOffset = Number.NaN;
+    expect(() => validateGameManifest(badGroundOffset)).toThrow(/groundOffset/);
+
     // Audio entries require valid kind and at least one format URL
     const validOgg = createValidManifest();
     (validOgg.audio as Record<string, unknown>).bgm_main = { kind: 'bgm', ogg: '/audio/main.ogg' };

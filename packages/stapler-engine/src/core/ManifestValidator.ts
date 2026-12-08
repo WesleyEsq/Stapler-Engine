@@ -112,6 +112,19 @@ export function validateGameManifest(raw: unknown): GameManifest {
         `GameManifest.sprites.${sprKey} must specify a non-empty svgUrl or pngUrl.`,
       );
     }
+    if (sprVal.pixelArt !== undefined && typeof sprVal.pixelArt !== 'boolean') {
+      throw new ManifestValidationError(
+        `GameManifest.sprites.${sprKey}.pixelArt must be a boolean when provided.`,
+      );
+    }
+    if (
+      sprVal.groundOffset !== undefined &&
+      (typeof sprVal.groundOffset !== 'number' || !Number.isFinite(sprVal.groundOffset))
+    ) {
+      throw new ManifestValidationError(
+        `GameManifest.sprites.${sprKey}.groundOffset must be a finite number when provided.`,
+      );
+    }
   }
   if (!(playerSpriteId in raw.sprites)) {
     throw new ManifestValidationError(

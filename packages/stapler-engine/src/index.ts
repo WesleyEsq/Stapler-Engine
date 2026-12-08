@@ -18,7 +18,11 @@ export { ManifestValidationError, validateGameManifest } from './core/ManifestVa
 
 export { ViewportManager } from './render/ViewportManager';
 export type { ViewportOptions } from './render/ViewportManager';
-export { SvgTextureLoader } from './render/SvgTextureLoader';
+export {
+  SvgTextureLoader,
+  applyTextureSampling,
+  buildTextureCacheKey,
+} from './render/SvgTextureLoader';
 export type { SvgRasterizeOptions } from './render/SvgTextureLoader';
 export { PaperSprite } from './render/PaperSprite';
 export type { PaperSpriteOptions } from './render/PaperSprite';

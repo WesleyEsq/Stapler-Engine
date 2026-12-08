@@ -392,6 +392,7 @@ export class SceneManager {
       width: spec.renderWidth,
       height: spec.renderHeight,
       scope,
+      pixelArt: spec.pixelArt,
     });
     const aspect = computeSpriteCellAspect(
       spec.renderWidth,
@@ -404,7 +405,7 @@ export class SceneManager {
       worldHeight: overrideWorldHeight ?? spec.worldHeight,
       aspectRatio: aspect,
       alphaTest: 0.5,
-      groundOffset: 0.06,
+      groundOffset: spec.groundOffset ?? 0.06,
       columns: spec.columns,
       rows: spec.rows,
       animations: spec.animations,

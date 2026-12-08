@@ -97,6 +97,10 @@ export interface SpriteAnimationSpec {
   /** Optional sprite-sheet grid; defaults to 1x1 single frame. */
   columns?: number;
   rows?: number;
+  /** Enables nearest-neighbor pixel-art filtering and disables mipmaps/canvas smoothing. */
+  pixelArt?: boolean;
+  /** World-unit vertical offset seating feet on y = 0 (defaults to 0.06 when omitted). */
+  groundOffset?: number;
   animations?: Record<string, SpriteAnimationClip>;
 }
 

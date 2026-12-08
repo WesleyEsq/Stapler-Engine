@@ -1,0 +1,86 @@
+{
+  "sourceDir": "asset-src/Tiny RPG Character Asset Pack v1.03 -Full 20 Characters",
+  "outDir": "assets/sprites",
+  "publicUrlPrefix": "/assets/sprites",
+  "srcCellWidth": 100,
+  "srcCellHeight": 100,
+  "padX": 2,
+  "padTop": 2,
+  "padBottom": 0,
+  "pixelsPerUnit": 16,
+  "sprites": [
+    {
+      "id": "swordsman",
+      "mode": "sheet",
+      "source": "Characters(100x100)/Swordsman/Swordsman/Swordsman.png",
+      "animations": {
+        "idle": { "row": 0, "frames": 6, "fps": 8, "loop": true },
+        "walk": { "row": 1, "frames": 8, "fps": 10, "loop": true },
+        "attack_01": { "row": 2, "frames": 7, "fps": 12, "loop": false },
+        "attack_02": { "row": 3, "frames": 15, "fps": 14, "loop": false },
+        "attack_03": { "row": 4, "frames": 12, "fps": 14, "loop": false },
+        "hurt": { "row": 5, "frames": 5, "fps": 10, "loop": false },
+        "death": { "row": 6, "frames": 4, "fps": 8, "loop": false }
+      }
+    },
+    {
+      "id": "skeleton",
+      "mode": "sheet",
+      "source": "Characters(100x100)/Skeleton/Skeleton/Skeleton.png",
+      "animations": {
+        "idle": { "row": 0, "frames": 6, "fps": 7, "loop": true },
+        "walk": { "row": 1, "frames": 8, "fps": 9, "loop": true },
+        "attack_01": { "row": 2, "frames": 6, "fps": 11, "loop": false },
+        "attack_02": { "row": 3, "frames": 7, "fps": 11, "loop": false },
+        "block": { "row": 4, "frames": 4, "fps": 8, "loop": false },
+        "hurt": { "row": 5, "frames": 4, "fps": 10, "loop": false },
+        "death": { "row": 6, "frames": 4, "fps": 8, "loop": false }
+      }
+    },
+    {
+      "id": "skeleton_archer",
+      "mode": "sheet",
+      "source": "Characters(100x100)/Skeleton Archer/Skeleton Archer/Skeleton Archer.png",
+      "animations": {
+        "idle": { "row": 0, "frames": 6, "fps": 7, "loop": true },
+        "walk": { "row": 1, "frames": 8, "fps": 9, "loop": true },
+        "attack": { "row": 2, "frames": 9, "fps": 11, "loop": false },
+        "hurt": { "row": 3, "frames": 4, "fps": 10, "loop": false },
+        "death": { "row": 4, "frames": 4, "fps": 8, "loop": false }
+      }
+    },
+    {
+      "id": "armored_skeleton",
+      "mode": "sheet",
+      "source": "Characters(100x100)/Armored Skeleton/Armored Skeleton/Armored Skeleton.png",
+      "animations": {
+        "idle": { "row": 0, "frames": 6, "fps": 7, "loop": true },
+        "walk": { "row": 1, "frames": 8, "fps": 9, "loop": true },
+        "attack_01": { "row": 2, "frames": 8, "fps": 11, "loop": false },
+        "attack_02": { "row": 3, "frames": 9, "fps": 12, "loop": false },
+        "hurt": { "row": 4, "frames": 4, "fps": 10, "loop": false },
+        "death": { "row": 5, "frames": 4, "fps": 8, "loop": false }
+      }
+    },
+    {
+      "id": "greatsword_skeleton",
+      "mode": "sheet",
+      "source": "Characters(100x100)/Greatsword Skeleton/Greatsword Skeleton/Greatsword Skeleton.png",
+      "animations": {
+        "idle": { "row": 0, "frames": 6, "fps": 6, "loop": true },
+        "walk": { "row": 1, "frames": 9, "fps": 8, "loop": true },
+        "attack_01": { "row": 2, "frames": 9, "fps": 10, "loop": false },
+        "attack_02": { "row": 3, "frames": 12, "fps": 11, "loop": false },
+        "attack_03": { "row": 4, "frames": 8, "fps": 11, "loop": false },
+        "hurt": { "row": 5, "frames": 4, "fps": 10, "loop": false },
+        "death": { "row": 6, "frames": 4, "fps": 8, "loop": false }
+      }
+    },
+    {
+      "id": "arrow_01",
+      "mode": "trim",
+      "source": "Arrow(Projectile)/Arrow01(32x32).png",
+      "pad": 1
+    }
+  ]
+}

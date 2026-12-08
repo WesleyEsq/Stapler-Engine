@@ -177,6 +177,7 @@ export class EngineApp {
       width: playerSpec.renderWidth,
       height: playerSpec.renderHeight,
       scope: 'persistent',
+      pixelArt: playerSpec.pixelArt,
     });
     this.playerSprite = new PaperSprite({
       texture: playerTex,
@@ -188,7 +189,7 @@ export class EngineApp {
         playerSpec.rows,
       ),
       alphaTest: 0.5,
-      groundOffset: 0.06,
+      groundOffset: playerSpec.groundOffset ?? 0.06,
       columns: playerSpec.columns,
       rows: playerSpec.rows,
       animations: playerSpec.animations,
