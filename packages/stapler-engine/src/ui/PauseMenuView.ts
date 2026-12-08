@@ -1,5 +1,6 @@
-import type { SaveSlotData, UserSettings } from '../types/contracts';
+import type { PauseMenuLayout, SaveSlotData, UserSettings } from '../types/contracts';
 import type { I18nStore } from '../dialogue/I18nStore';
+import { renderSaveSlotList, renderSettingsPanel } from './MenuSubviews';
 
 export interface PauseMenuCallbacks {
   onResume: () => void;
@@ -7,6 +8,7 @@ export interface PauseMenuCallbacks {
   onLoadSlot: (slotId: number | 'autosave') => Promise<void>;
   onEraseSlot: (slotId: number | 'autosave') => Promise<void>;
   onSettingsChanged: (settings: UserSettings) => void;
+  onExit?: () => void;
 }
 
 export interface PauseMenuViewOptions {
@@ -15,12 +17,18 @@ export interface PauseMenuViewOptions {
   supportedLocales: readonly string[];
   slotIds: ReadonlyArray<number | 'autosave'>;
   subtitleKey?: string;
+  layout?: PauseMenuLayout;
+  hasTitleScreen?: boolean;
   callbacks: PauseMenuCallbacks;
 }
 
+type HierarchicalSubView = 'root' | 'saves' | 'settings' | 'exit';
+
 /**
- * HTML/CSS Pause Menu overlay with Resume, localized Settings (language + BGM/SFX/Voice
- * volume & mute), and Save / Load / Erase slot management.
+ * HTML/CSS Pause Menu overlay supporting two declarative layouts:
+ * - `'tabs'` (default): visual-novel-friendly single panel with Save/Load & Settings tabs.
+ * - `'hierarchical'`: classic 2-level game pause menu (Resume, Save/Load, Settings, Exit
+ *   -> dedicated Level 2 submenus with Back / Esc navigation).
  */
 export class PauseMenuView {
   readonly element: HTMLDivElement;
@@ -29,6 +37,8 @@ export class PauseMenuView {
   private readonly supportedLocales: readonly string[];
   private readonly slotIds: ReadonlyArray<number | 'autosave'>;
   private readonly subtitleKey?: string;
+  private readonly layout: PauseMenuLayout;
+  private readonly hasTitleScreen: boolean;
   private readonly callbacks: PauseMenuCallbacks;
 
   private readonly panelEl: HTMLDivElement;
@@ -36,12 +46,15 @@ export class PauseMenuView {
   private currentSaves = new Map<number | 'autosave', SaveSlotData>();
   private statusSummary: string | null = null;
   private activeTab: 'saves' | 'settings' = 'saves';
+  private activeSubView: HierarchicalSubView = 'root';
 
   constructor(options: PauseMenuViewOptions) {
     this.i18n = options.i18n;
     this.supportedLocales = options.supportedLocales;
     this.slotIds = options.slotIds;
     this.subtitleKey = options.subtitleKey;
+    this.layout = options.layout ?? 'tabs';
+    this.hasTitleScreen = options.hasTitleScreen ?? false;
     this.callbacks = options.callbacks;
 
     this.element = document.createElement('div');
@@ -51,6 +64,7 @@ export class PauseMenuView {
     this.panelEl = document.createElement('div');
     this.panelEl.className = 'stapler-pause-panel';
     this.panelEl.dataset.testid = 'pause-panel';
+    this.panelEl.dataset.layout = this.layout;
     this.element.appendChild(this.panelEl);
     options.parent.appendChild(this.element);
 
@@ -67,6 +81,7 @@ export class PauseMenuView {
     this.currentSettings = { ...settings };
     this.currentSaves = new Map(saves);
     this.statusSummary = statusSummary ?? null;
+    this.activeSubView = 'root';
     this.element.hidden = false;
     this.render();
   }
@@ -80,10 +95,24 @@ export class PauseMenuView {
 
   close(): void {
     this.element.hidden = true;
+    this.activeSubView = 'root';
   }
 
   isOpen(): boolean {
     return !this.element.hidden;
+  }
+
+  /**
+   * In `'hierarchical'` mode, returns from a Level 2 submenu back to the Level 1
+   * pause menu and returns `true`. Returns `false` when already at root (so `Esc` resumes).
+   */
+  handleBack(): boolean {
+    if (this.layout === 'hierarchical' && this.activeSubView !== 'root') {
+      this.activeSubView = 'root';
+      this.render();
+      return true;
+    }
+    return false;
   }
 
   render(): void {
@@ -91,7 +120,193 @@ export class PauseMenuView {
     const t = (key: string, fallback: string): string => this.i18n.getUi(key, fallback);
 
     this.panelEl.innerHTML = '';
+    this.panelEl.classList.toggle(
+      'is-compact',
+      this.layout === 'hierarchical' && this.activeSubView === 'root',
+    );
 
+    if (this.layout === 'hierarchical') {
+      this.renderHierarchical(t);
+    } else {
+      this.renderTabs(t);
+    }
+  }
+
+  private renderHierarchical(t: (k: string, f: string) => string): void {
+    if (this.activeSubView === 'root') {
+      const header = document.createElement('div');
+      header.className = 'stapler-pause-header is-centered';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'stapler-pause-title-wrap';
+
+      const title = document.createElement('h2');
+      title.dataset.testid = 'pause-title';
+      title.textContent = t('pause_title', 'Paused');
+      titleWrap.appendChild(title);
+
+      if (this.subtitleKey) {
+        const subText = t(this.subtitleKey, '');
+        if (subText.length > 0) {
+          const sub = document.createElement('div');
+          sub.className = 'stapler-pause-subtitle';
+          sub.textContent = subText;
+          titleWrap.appendChild(sub);
+        }
+      }
+
+      header.appendChild(titleWrap);
+      this.panelEl.appendChild(header);
+
+      if (this.statusSummary) {
+        const ledgerStrip = document.createElement('div');
+        ledgerStrip.className = 'stapler-pause-ledger';
+        ledgerStrip.dataset.testid = 'pause-ledger-summary';
+        ledgerStrip.textContent = this.statusSummary;
+        this.panelEl.appendChild(ledgerStrip);
+      }
+
+      const stack = document.createElement('div');
+      stack.className = 'stapler-menu-stack';
+
+      const resumeBtn = document.createElement('button');
+      resumeBtn.type = 'button';
+      resumeBtn.dataset.testid = 'pause-resume';
+      resumeBtn.className = 'stapler-btn stapler-btn-primary stapler-menu-item';
+      resumeBtn.textContent = t('pause_resume', 'Resume');
+      resumeBtn.onclick = () => this.callbacks.onResume();
+
+      const savesBtn = document.createElement('button');
+      savesBtn.type = 'button';
+      savesBtn.dataset.testid = 'pause-tab-saves';
+      savesBtn.className = 'stapler-btn stapler-menu-item';
+      savesBtn.textContent = t('pause_tab_saves', 'Save / Load');
+      savesBtn.onclick = () => {
+        this.activeSubView = 'saves';
+        this.render();
+      };
+
+      const settingsBtn = document.createElement('button');
+      settingsBtn.type = 'button';
+      settingsBtn.dataset.testid = 'pause-tab-settings';
+      settingsBtn.className = 'stapler-btn stapler-menu-item';
+      settingsBtn.textContent = t('pause_tab_settings', 'Settings');
+      settingsBtn.onclick = () => {
+        this.activeSubView = 'settings';
+        this.render();
+      };
+
+      stack.append(resumeBtn, savesBtn, settingsBtn);
+
+      if (this.callbacks.onExit) {
+        const exitBtn = document.createElement('button');
+        exitBtn.type = 'button';
+        exitBtn.dataset.testid = 'pause-exit';
+        exitBtn.className = 'stapler-btn stapler-btn-danger stapler-menu-item';
+        exitBtn.textContent = this.hasTitleScreen
+          ? t('pause_exit_title_btn', 'Exit to Title')
+          : t('pause_exit', 'Exit');
+        exitBtn.onclick = () => {
+          this.activeSubView = 'exit';
+          this.render();
+        };
+        stack.appendChild(exitBtn);
+      }
+
+      this.panelEl.appendChild(stack);
+      return;
+    }
+
+    // Level 2 Submenu Header with Back button
+    const subTitle =
+      this.activeSubView === 'saves'
+        ? t('pause_tab_saves', 'Save / Load')
+        : this.activeSubView === 'settings'
+          ? t('pause_tab_settings', 'Settings')
+          : t('pause_exit_heading', 'Return to Title');
+
+    const header = document.createElement('div');
+    header.className = 'stapler-pause-header';
+
+    const h2 = document.createElement('h2');
+    h2.dataset.testid = 'pause-title';
+    h2.textContent = subTitle;
+
+    const backBtn = document.createElement('button');
+    backBtn.type = 'button';
+    backBtn.dataset.testid = 'pause-back';
+    backBtn.className = 'stapler-btn';
+    backBtn.textContent = `← ${t('pause_back', 'Back')}`;
+    backBtn.onclick = () => {
+      this.activeSubView = 'root';
+      this.render();
+    };
+
+    header.append(h2, backBtn);
+    this.panelEl.appendChild(header);
+
+    const body = document.createElement('div');
+    body.className = 'stapler-pause-body';
+
+    if (this.activeSubView === 'saves') {
+      renderSaveSlotList({
+        container: body,
+        i18n: this.i18n,
+        slotIds: this.slotIds,
+        saves: this.currentSaves,
+        allowSave: true,
+        onSaveSlot: this.callbacks.onSaveSlot,
+        onLoadSlot: this.callbacks.onLoadSlot,
+        onEraseSlot: this.callbacks.onEraseSlot,
+      });
+    } else if (this.activeSubView === 'settings') {
+      renderSettingsPanel({
+        container: body,
+        i18n: this.i18n,
+        supportedLocales: this.supportedLocales,
+        settings: this.currentSettings!,
+        onSettingsChanged: this.callbacks.onSettingsChanged,
+        onRequestRerender: () => this.render(),
+      });
+    } else if (this.activeSubView === 'exit') {
+      const msg = document.createElement('div');
+      msg.className = 'stapler-pause-confirm-msg';
+      msg.textContent = this.hasTitleScreen
+        ? t(
+            'pause_exit_confirm_msg',
+            'Return to the Title Screen? Any unsaved progress will be lost.',
+          )
+        : t('pause_exit_reset_msg', 'Restart the game from the beginning?');
+
+      const actions = document.createElement('div');
+      actions.className = 'stapler-pause-confirm-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'stapler-btn';
+      cancelBtn.textContent = t('pause_back', 'Back');
+      cancelBtn.onclick = () => {
+        this.activeSubView = 'root';
+        this.render();
+      };
+
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.dataset.testid = 'pause-exit-confirm';
+      confirmBtn.className = 'stapler-btn stapler-btn-danger';
+      confirmBtn.textContent = t('pause_exit_confirm_btn', 'Confirm Exit');
+      confirmBtn.onclick = () => {
+        this.callbacks.onExit?.();
+      };
+
+      actions.append(cancelBtn, confirmBtn);
+      body.append(msg, actions);
+    }
+
+    this.panelEl.appendChild(body);
+  }
+
+  private renderTabs(t: (k: string, f: string) => string): void {
     // Header + Resume
     const header = document.createElement('div');
     header.className = 'stapler-pause-header';
@@ -163,162 +378,27 @@ export class PauseMenuView {
     body.className = 'stapler-pause-body';
 
     if (this.activeTab === 'saves') {
-      this.renderSaveSlots(body, t);
+      renderSaveSlotList({
+        container: body,
+        i18n: this.i18n,
+        slotIds: this.slotIds,
+        saves: this.currentSaves,
+        allowSave: true,
+        onSaveSlot: this.callbacks.onSaveSlot,
+        onLoadSlot: this.callbacks.onLoadSlot,
+        onEraseSlot: this.callbacks.onEraseSlot,
+      });
     } else {
-      this.renderSettings(body, t);
+      renderSettingsPanel({
+        container: body,
+        i18n: this.i18n,
+        supportedLocales: this.supportedLocales,
+        settings: this.currentSettings!,
+        onSettingsChanged: this.callbacks.onSettingsChanged,
+        onRequestRerender: () => this.render(),
+      });
     }
 
     this.panelEl.appendChild(body);
-  }
-
-  private renderSaveSlots(body: HTMLElement, t: (k: string, f: string) => string): void {
-    const list = document.createElement('div');
-    list.className = 'stapler-save-list';
-
-    for (const slotId of this.slotIds) {
-      const data = this.currentSaves.get(slotId);
-      const row = document.createElement('div');
-      row.className = 'stapler-save-row';
-
-      const meta = document.createElement('div');
-      meta.className = 'stapler-save-meta';
-
-      const slotTitle = document.createElement('div');
-      slotTitle.className = 'stapler-save-slot-name';
-      slotTitle.textContent =
-        slotId === 'autosave'
-          ? t('save_autosave', 'Autosave')
-          : `${t('save_slot', 'Slot')} ${slotId}`;
-
-      const detail = document.createElement('div');
-      detail.className = 'stapler-save-detail';
-      if (data) {
-        const roomName = this.i18n.getEnvironmentTitle(data.environmentTitleKey);
-        const mins = Math.floor(data.playtimeSeconds / 60);
-        const secs = Math.floor(data.playtimeSeconds % 60)
-          .toString()
-          .padStart(2, '0');
-        const dateStr = new Date(data.savedAt).toLocaleString();
-        detail.textContent = `${roomName} · ${mins}:${secs} · ${dateStr}`;
-      } else {
-        detail.textContent = t('save_empty', 'Empty');
-      }
-
-      meta.append(slotTitle, detail);
-
-      const actions = document.createElement('div');
-      actions.className = 'stapler-save-actions';
-
-      if (slotId !== 'autosave') {
-        const saveBtn = document.createElement('button');
-        saveBtn.type = 'button';
-        saveBtn.dataset.testid = `save-slot-${slotId}-save`;
-        saveBtn.className = 'stapler-btn';
-        saveBtn.textContent = t('save_btn', 'Save');
-        saveBtn.onclick = () => void this.callbacks.onSaveSlot(slotId);
-        actions.appendChild(saveBtn);
-      }
-
-      const loadBtn = document.createElement('button');
-      loadBtn.type = 'button';
-      loadBtn.dataset.testid = `save-slot-${slotId}-load`;
-      loadBtn.className = 'stapler-btn';
-      loadBtn.textContent = t('load_btn', 'Load');
-      loadBtn.disabled = !data;
-      loadBtn.onclick = () => void this.callbacks.onLoadSlot(slotId);
-
-      const eraseBtn = document.createElement('button');
-      eraseBtn.type = 'button';
-      eraseBtn.dataset.testid = `save-slot-${slotId}-erase`;
-      eraseBtn.className = 'stapler-btn stapler-btn-danger';
-      eraseBtn.textContent = t('erase_btn', 'Erase');
-      eraseBtn.disabled = !data;
-      eraseBtn.onclick = () => void this.callbacks.onEraseSlot(slotId);
-
-      actions.append(loadBtn, eraseBtn);
-      row.append(meta, actions);
-      list.appendChild(row);
-    }
-
-    body.appendChild(list);
-  }
-
-  private renderSettings(body: HTMLElement, t: (k: string, f: string) => string): void {
-    const settings = this.currentSettings!;
-    const grid = document.createElement('div');
-    grid.className = 'stapler-settings-list';
-
-    // Language selector
-    const langRow = document.createElement('div');
-    langRow.className = 'stapler-setting-row';
-    const langLabel = document.createElement('label');
-    langLabel.textContent = t('settings_language', 'Language');
-    const langSelect = document.createElement('select');
-    langSelect.dataset.testid = 'pause-language-select';
-    langSelect.className = 'stapler-select';
-    for (const loc of this.supportedLocales) {
-      const opt = document.createElement('option');
-      opt.value = loc;
-      opt.textContent = loc.toUpperCase();
-      opt.selected = settings.language === loc;
-      langSelect.appendChild(opt);
-    }
-    langSelect.onchange = () => {
-      settings.language = langSelect.value;
-      this.callbacks.onSettingsChanged({ ...settings });
-      this.render();
-    };
-    langRow.append(langLabel, langSelect);
-    grid.appendChild(langRow);
-
-    // Volume + mute sliders
-    const addAudioRow = (
-      labelKey: string,
-      fallback: string,
-      volKey: 'bgmVolume' | 'sfxVolume' | 'voiceVolume',
-      muteKey: 'bgmMuted' | 'sfxMuted' | 'voiceMuted',
-    ): void => {
-      const row = document.createElement('div');
-      row.className = 'stapler-setting-row';
-
-      const label = document.createElement('label');
-      label.textContent = t(labelKey, fallback);
-
-      const controls = document.createElement('div');
-      controls.className = 'stapler-audio-control';
-
-      const slider = document.createElement('input');
-      slider.type = 'range';
-      slider.min = '0';
-      slider.max = '100';
-      slider.value = String(Math.round(settings[volKey] * 100));
-      slider.disabled = settings[muteKey];
-      slider.oninput = () => {
-        settings[volKey] = Number(slider.value) / 100;
-        this.callbacks.onSettingsChanged({ ...settings });
-      };
-
-      const muteBtn = document.createElement('button');
-      muteBtn.type = 'button';
-      muteBtn.className = 'stapler-btn';
-      muteBtn.textContent = settings[muteKey]
-        ? t('settings_unmute', 'Unmute')
-        : t('settings_mute', 'Mute');
-      muteBtn.onclick = () => {
-        settings[muteKey] = !settings[muteKey];
-        this.callbacks.onSettingsChanged({ ...settings });
-        this.render();
-      };
-
-      controls.append(slider, muteBtn);
-      row.append(label, controls);
-      grid.appendChild(row);
-    };
-
-    addAudioRow('settings_bgm', 'Music (BGM)', 'bgmVolume', 'bgmMuted');
-    addAudioRow('settings_sfx', 'Sound Effects (SFX)', 'sfxVolume', 'sfxMuted');
-    addAudioRow('settings_voice', 'Voice', 'voiceVolume', 'voiceMuted');
-
-    body.appendChild(grid);
   }
 }

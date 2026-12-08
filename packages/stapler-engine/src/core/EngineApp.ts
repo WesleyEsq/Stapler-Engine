@@ -235,17 +235,34 @@ export class EngineApp {
           }
         : undefined,
       onDialogueAdvance: () => this.dialogueRunner?.advance(),
+      titleScreen: this.manifest.titleScreen
+        ? {
+            config: this.manifest.titleScreen,
+            callbacks: {
+              onContinue: () => this.continueMostRecentSave(),
+              onNewGame: () => this.startNewGame(),
+              onLoadSlot: (slotId) => this.loadFromSlot(slotId),
+              onEraseSlot: (slotId) => this.eraseSlot(slotId),
+              onSettingsChanged: (next) => this.updateSettings(next),
+            },
+          }
+        : undefined,
       pauseCallbacks: {
         onResume: () => this.resumeFromPause(),
         onSaveSlot: (slotId) => this.saveToSlot(slotId),
         onLoadSlot: (slotId) => this.loadFromSlot(slotId),
         onEraseSlot: (slotId) => this.eraseSlot(slotId),
         onSettingsChanged: (next) => this.updateSettings(next),
+        onExit: () => void this.returnToTitle(),
       },
       simulationCallbacks: this.simulation
         ? {
             onSelectTool: (tool) => {
               this.simulation?.setActiveTool(tool);
+              this.syncSimulationHud();
+            },
+            onSelectCrop: (cropId) => {
+              this.simulation?.setActiveCropId(cropId);
               this.syncSimulationHud();
             },
             onBuySeeds: (cropId, qty) => {
@@ -374,13 +391,96 @@ export class EngineApp {
 
     window.addEventListener('keydown', this.onGlobalKeyDown);
 
-    // 5. Load initial environment & start main loop
-    await this.transitionToEnvironment(this.manifest.initialEnvironmentId, {
-      spawnId: this.manifest.initialSpawnId,
-    });
+    // 5. Enter Title Screen (if configured) or initial environment, then start main loop
+    if (this.manifest.titleScreen) {
+      await this.enterTitleScreen();
+    } else {
+      await this.transitionToEnvironment(this.manifest.initialEnvironmentId, {
+        spawnId: this.manifest.initialSpawnId,
+      });
+    }
 
     this.lastTime = performance.now();
     this.rafId = requestAnimationFrame(this.tick);
+  }
+
+  async enterTitleScreen(): Promise<void> {
+    const titleCfg = this.manifest.titleScreen;
+    if (!titleCfg || !this.ui || !this.sceneManager) return;
+
+    this.ui.pauseMenu.close();
+    this.ui.simulationHud?.setVisible(false);
+    this.ui.setInteractPrompt(null);
+    this.dialogueRunner?.stop();
+    this.activeDialogueNpcId = null;
+    this.activeDialogueScriptId = null;
+    this.activeVnFallback = null;
+    this.lastNearestTarget = null;
+    this.bgmBeforePause = null;
+
+    if (titleCfg.backdrop === 'scene' && titleCfg.sceneEnvironmentId) {
+      this.fsm.transition('LOADING');
+      const active = await this.sceneManager.loadEnvironment(titleCfg.sceneEnvironmentId, {});
+      active.mover.setEnabled(false, { snapToIdle: true });
+      if (this.playerSprite) {
+        this.playerSprite.root.visible = false;
+      }
+      const focusX = titleCfg.cameraFocus?.[0] ?? active.builtMap.parsed.width * 0.5;
+      const focusZ = titleCfg.cameraFocus?.[1] ?? active.builtMap.parsed.height * 0.5;
+      active.fixedCamera.snapTo(focusX, focusZ);
+    } else {
+      this.sceneManager.unloadCurrent();
+      if (this.playerSprite) {
+        this.playerSprite.root.visible = false;
+      }
+    }
+
+    this.fsm.transition('TITLE');
+    if (titleCfg.bgmId) {
+      void this.audio.playBgm(titleCfg.bgmId, 0.35);
+    }
+    const saves = await this.saves.listSaves();
+    this.ui.titleScreen?.open(this.settings, saves);
+  }
+
+  async startNewGame(): Promise<void> {
+    this.ui?.titleScreen?.close();
+    this.state.reset();
+    this.simulation?.reset();
+    this.ui?.simulationHud?.setVisible(true);
+    await this.transitionToEnvironment(
+      this.manifest.initialEnvironmentId,
+      { spawnId: this.manifest.initialSpawnId },
+      { skipAutosave: true },
+    );
+  }
+
+  async continueMostRecentSave(): Promise<void> {
+    const saves = await this.saves.listSaves();
+    let newestSlot: number | 'autosave' | null = null;
+    let newestTs = -1;
+    for (const [slotId, data] of saves.entries()) {
+      const ts = Date.parse(data.savedAt);
+      const score = Number.isFinite(ts) ? ts : 0;
+      if (newestSlot === null || score > newestTs) {
+        newestSlot = slotId;
+        newestTs = score;
+      }
+    }
+    if (newestSlot !== null) {
+      await this.loadFromSlot(newestSlot);
+    } else {
+      await this.startNewGame();
+    }
+  }
+
+  async returnToTitle(): Promise<void> {
+    if (this.manifest.titleScreen) {
+      await this.enterTitleScreen();
+    } else {
+      this.ui?.pauseMenu.close();
+      await this.startNewGame();
+    }
   }
 
   async transitionToEnvironment(
@@ -584,7 +684,14 @@ export class EngineApp {
     }
     const saves = await this.saves.listSaves();
     const summary = this.simulation
-      ? `${this.i18n.getUi('hud_month', 'Month')} ${this.simulation.getMonth()} · ${this.i18n.getUi('hud_day', 'Day')} ${this.simulation.getDay()}/${this.simulation.config.daysPerMonth} · ${this.simulation.getMoney()}g · ${this.i18n.getUi('hud_quota', 'Quota')}: ${this.simulation.getCurrentQuota()}g`
+      ? [
+          `${this.i18n.getUi('hud_month', 'Month')} ${this.simulation.getMonth()}`,
+          `${this.i18n.getUi('hud_day', 'Day')} ${this.simulation.getDay()}/${this.simulation.config.daysPerMonth}`,
+          `${this.simulation.getMoney()}g`,
+          ...(this.simulation.isQuotaEnabled()
+            ? [`${this.i18n.getUi('hud_quota', 'Quota')}: ${this.simulation.getCurrentQuota()}g`]
+            : []),
+        ].join(' · ')
       : null;
     this.ui.pauseMenu.open(this.settings, saves, summary);
   }
@@ -627,6 +734,8 @@ export class EngineApp {
     const data = await this.saves.load(slotId);
     if (!data) return;
 
+    this.ui?.titleScreen?.close();
+    this.ui?.simulationHud?.setVisible(true);
     this.state.applySaveSlotData(data);
     if (this.simulation && data.simulation) {
       this.simulation.loadSnapshot(data.simulation);
@@ -641,9 +750,10 @@ export class EngineApp {
 
   async eraseSlot(slotId: number | 'autosave'): Promise<void> {
     await this.saves.erase(slotId);
-    if (this.ui?.pauseMenu.isOpen()) {
+    if (this.ui?.pauseMenu.isOpen() || this.ui?.titleScreen?.isOpen()) {
       const saves = await this.saves.listSaves();
       this.ui.pauseMenu.updateSaves(saves);
+      this.ui.titleScreen?.updateSaves(saves);
     }
   }
 
@@ -653,6 +763,10 @@ export class EngineApp {
     this.i18n.setLocale(this.settings.language);
     this.ui?.dialogue.refreshLocale();
     this.refreshInteractPrompt();
+    this.syncSimulationHud();
+    if (this.ui?.titleScreen?.isOpen()) {
+      this.ui.titleScreen.render();
+    }
     void this.saves.saveSettings(this.settings);
     this.bus.emit('settings:changed', { ...this.settings });
   }
@@ -820,6 +934,14 @@ export class EngineApp {
   private readonly onGlobalKeyDown = (e: KeyboardEvent): void => {
     const mode = this.fsm.getMode();
 
+    if (mode === 'TITLE' && !e.repeat) {
+      if (this.ui?.titleScreen?.handleKeyDown(e.code)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
+
     if (e.code === 'Escape' && !e.repeat) {
       if (mode === 'DIALOGUE' && this.ui?.dialogue.isUiHidden()) {
         e.preventDefault();
@@ -842,7 +964,9 @@ export class EngineApp {
       } else if (mode === 'PAUSED') {
         e.preventDefault();
         e.stopImmediatePropagation();
-        this.resumeFromPause();
+        if (!this.ui?.pauseMenu.handleBack()) {
+          this.resumeFromPause();
+        }
       }
       return;
     }
@@ -859,6 +983,11 @@ export class EngineApp {
       if (selectedTool) {
         this.simulation.setActiveTool(selectedTool);
         this.syncSimulationHud();
+        return;
+      }
+      if (e.code === 'KeyI' && this.ui.simulationHud.getActiveModal() !== 'settlement') {
+        e.preventDefault();
+        this.ui.simulationHud.openInventoryModal();
         return;
       }
       if (e.code === 'KeyM' && this.ui.simulationHud.getActiveModal() !== 'settlement') {
@@ -897,16 +1026,36 @@ export class EngineApp {
     tile: { col: number; row: number; x: number; z: number },
     playerPos: Vec2,
   ): boolean {
-    if (!this.simulation || !this.simulation.grid.isFarmable(tile.col, tile.row)) {
-      return false;
+    const isDirectAction = this.manifest.controlMode === 'direct_action';
+    const mover = this.sceneManager?.getActive()?.mover;
+
+    if (!this.simulation) {
+      return isDirectAction;
     }
+
     const center = { x: tile.col + 0.5, z: tile.row + 0.5 };
-    const reach = 1.85;
-    if (Math.hypot(center.x - playerPos.x, center.z - playerPos.z) <= reach) {
+    const reach = isDirectAction ? 2.15 : 1.85;
+    if (
+      this.simulation.grid.isFarmable(tile.col, tile.row) &&
+      Math.hypot(center.x - playerPos.x, center.z - playerPos.z) <= reach
+    ) {
+      if (isDirectAction) {
+        mover?.faceToward(center.x, center.z);
+      }
       this.executePlotActionAt(tile.col, tile.row);
       return true;
     }
-    const mover = this.sceneManager?.getActive()?.mover;
+
+    if (isDirectAction) {
+      if (mover) {
+        this.handleSpaceFallback(playerPos, mover.getLastFacingVec());
+      }
+      return true;
+    }
+
+    if (!this.simulation.grid.isFarmable(tile.col, tile.row)) {
+      return false;
+    }
     if (!mover) return false;
     return mover.walkToAndExecute(center, 1.45, () => {
       this.executePlotActionAt(tile.col, tile.row);
@@ -1002,6 +1151,7 @@ export class EngineApp {
       dayDurationSeconds: this.simulation.config.dayDurationSeconds,
       dayElapsedSeconds: this.simulation.getDayElapsedSeconds(),
       money: this.simulation.getMoney(),
+      quotaEnabled: this.simulation.isQuotaEnabled(),
       currentQuota: this.simulation.getCurrentQuota(),
       stamina: this.simulation.getStamina(),
       maxStamina: this.simulation.getMaxStamina(),
@@ -1045,6 +1195,23 @@ export class EngineApp {
       this.fpsDisplay = Math.round(this.fpsFrames / Math.max(0.001, this.fpsAccum));
       this.fpsAccum = 0;
       this.fpsFrames = 0;
+    }
+
+    if (mode === 'TITLE') {
+      if (active) {
+        const titleCfg = this.manifest.titleScreen;
+        const focusX = titleCfg?.cameraFocus?.[0] ?? active.builtMap.parsed.width * 0.5;
+        const focusZ = titleCfg?.cameraFocus?.[1] ?? active.builtMap.parsed.height * 0.5;
+        active.fixedCamera.updateDrift(
+          dt,
+          focusX,
+          focusZ,
+          titleCfg?.cameraDriftRadius ?? 1.8,
+          titleCfg?.cameraDriftSpeed ?? 0.18,
+        );
+        this.viewport.renderer.render(this.threeScene, active.fixedCamera.camera);
+      }
+      return;
     }
 
     if (active && this.playerSprite) {

@@ -36,7 +36,20 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     const shadowCount = [...(envCfg.lights ?? []), ...parsed.lights].filter((l) => l.castShadow).length;
     expect(shadowCount).toBeLessThanOrEqual(2);
 
-    // 24 farmable onion plots (6x4)
+    // Cozy rules, direct-action controls, pixel-art UI, and live Title Screen
+    expect(FORTRESS_MANIFEST.simulation?.enableMonthlyQuota).toBe(false);
+    expect(FORTRESS_MANIFEST.simulation?.dayDurationSeconds).toBeGreaterThanOrEqual(480);
+    expect(FORTRESS_MANIFEST.controlMode).toBe('direct_action');
+    expect(FORTRESS_MANIFEST.uiTheme?.pixelArtUi).toBe(true);
+    expect(FORTRESS_MANIFEST.uiTheme?.pauseMenuLayout).toBe('hierarchical');
+    expect(FORTRESS_MANIFEST.uiTheme?.simHudLayout).toBe('top_icons');
+    expect(FORTRESS_MANIFEST.titleScreen?.backdrop).toBe('scene');
+    expect(FORTRESS_MANIFEST.titleScreen?.sceneEnvironmentId).toBe('farm_meadow');
+    expect(FORTRESS_MANIFEST.titleScreen?.bgmId).toBe('bgm_title');
+
+    // Wide 48x40 meadow with 24 starter farmable plots (6x4) centered in the clearing
+    expect(parsed.width).toBe(48);
+    expect(parsed.height).toBe(40);
     expect(parsed.farmableTiles).toBeDefined();
     let farmableCount = 0;
     for (let i = 0; i < (parsed.farmableTiles?.length ?? 0); i += 1) {
@@ -44,23 +57,31 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     }
     expect(farmableCount).toBe(24);
 
-    // Check A* pathfinding from spawn_farm to a farmable tile, sell_box, and barn sleep trigger
+    // Check A* pathfinding from spawn_farm to farmable plots, sell_box, barn sleep trigger, and east road
     const built = TileMapBuilder.build(parsed);
     const spawn = parsed.spawns.spawn_farm!;
     expect(spawn).toBeDefined();
 
-    const plotPath = Pathfinder.findPath(built.navGrid, spawn, { x: 8.5, z: 9.5 }, { agentRadius: 0.28 });
+    const plotPath = Pathfinder.findPath(built.navGrid, spawn, { x: 23.5, z: 19.5 }, { agentRadius: 0.28 });
     expect(plotPath.length).toBeGreaterThanOrEqual(1);
 
-    const farCornerPath = Pathfinder.findPath(built.navGrid, { x: 4.5, z: 7.2 }, { x: 11.5, z: 11.5 }, { agentRadius: 0.28 });
-    expect(farCornerPath.length).toBeGreaterThanOrEqual(2);
+    // Unobstructed straight line-of-sight across the wide open clearing
+    const farCornerPath = Pathfinder.findPath(built.navGrid, { x: 11.5, z: 29.5 }, { x: 35.5, z: 11.5 }, { agentRadius: 0.28 });
+    expect(farCornerPath.length).toBe(1);
+
+    const eastRoadPath = Pathfinder.findPath(built.navGrid, spawn, { x: 42.5, z: 19.5 }, { agentRadius: 0.28 });
+    expect(eastRoadPath.length).toBeGreaterThanOrEqual(1);
+
+    // Forest perimeter blocks walking out to the map edges
+    expect(built.navGrid.isTileBlocked(2, 2)).toBe(true);
+    expect(built.navGrid.isTileBlocked(45, 37)).toBe(true);
 
     const sellTrig = parsed.triggers.find((t) => t.action === 'sell_box');
     expect(sellTrig).toBeDefined();
     const sellPath = Pathfinder.findPath(
       built.navGrid,
       spawn,
-      { x: sellTrig!.x - 1.0, z: sellTrig!.z },
+      { x: sellTrig!.x + 1.0, z: sellTrig!.z + 0.8 },
       { agentRadius: 0.28 },
     );
     expect(sellPath.length).toBeGreaterThanOrEqual(1);
@@ -102,9 +123,18 @@ describe('Fortress Meadow content integrity & portability gate', () => {
       assertAssetExists(prop.modelUrl);
     }
 
-    // Locale key coverage for environment title & triggers
+    // Locale key coverage for environment title, triggers, title screen & credits
     const enLocale = JSON.parse(enLocaleRaw) as LocaleBundle;
     expect(enLocale.environments?.[envCfg.titleKey]).toBeDefined();
+    if (FORTRESS_MANIFEST.titleScreen) {
+      expect(enLocale.ui?.[FORTRESS_MANIFEST.titleScreen.titleKey]).toBeDefined();
+      if (FORTRESS_MANIFEST.titleScreen.subtitleKey) {
+        expect(enLocale.ui?.[FORTRESS_MANIFEST.titleScreen.subtitleKey]).toBeDefined();
+      }
+      for (const credit of FORTRESS_MANIFEST.titleScreen.credits ?? []) {
+        expect(enLocale.ui?.[credit.roleKey], `Missing credit key ${credit.roleKey}`).toBeDefined();
+      }
+    }
     for (const trig of parsed.triggers) {
       if (trig.label) {
         expect(enLocale.ui?.[trig.label], `Missing UI key ${trig.label}`).toBeDefined();

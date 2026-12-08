@@ -1,4 +1,48 @@
-export type EngineMode = 'BOOT' | 'LOADING' | 'EXPLORE' | 'DIALOGUE' | 'PAUSED';
+export type EngineMode = 'BOOT' | 'LOADING' | 'TITLE' | 'EXPLORE' | 'DIALOGUE' | 'PAUSED';
+
+export type ControlMode = 'point_and_click' | 'direct_action';
+
+export type PauseMenuLayout = 'tabs' | 'hierarchical';
+
+export type SimHudLayout = 'classic' | 'top_icons';
+
+export type TitleBackdropKind = 'scene' | 'image' | 'color';
+
+export interface TitleCreditEntry {
+  roleKey: string;
+  name: string;
+}
+
+export interface TitleScreenConfig {
+  backdrop: TitleBackdropKind;
+  /** Environment ID rendered live behind the title menu when `backdrop === 'scene'`. */
+  sceneEnvironmentId?: string;
+  /** World `(x, z)` center for title camera framing / gentle drift. */
+  cameraFocus?: [number, number];
+  /** Optional world-unit radius for gentle title camera drift (default 1.8). */
+  cameraDriftRadius?: number;
+  /** Optional drift speed in radians/sec (default 0.18). */
+  cameraDriftSpeed?: number;
+  /** Artwork URL when `backdrop === 'image'`. */
+  imageUrl?: string;
+  imageFit?: CgFitMode;
+  backdropColor?: string;
+  /** Optional title logo image URL rendered above the menu instead of plain text. */
+  logoUrl?: string;
+  logoPixelArt?: boolean;
+  /** UI locale key for the game title heading. */
+  titleKey: string;
+  /** Optional UI locale key for a short tagline or splash line beneath the title. */
+  subtitleKey?: string;
+  /** Subtitle presentation (`'banner'` default pill vs `'splash'` playful tilted pulsing line). */
+  subtitleStyle?: 'banner' | 'splash';
+  /** Optional subtle footer version string (e.g. `"v0.2"`). */
+  versionText?: string;
+  /** Optional BGM track ID from `manifest.audio` played on the title screen. */
+  bgmId?: string;
+  /** Optional declarative credits entries shown in a Level 2 Credits panel. */
+  credits?: TitleCreditEntry[];
+}
 
 export type AssetScope = 'persistent' | 'scene';
 
@@ -299,8 +343,13 @@ export interface SimulationConfig {
   startingMoney: number;
   maxStamina: number;
   startingStamina: number;
-  monthlyQuotaBase: number;
-  monthlyQuotaGrowth: number;
+  /**
+   * When `false`, skips monthly quota deductions and foreclosure auction checks.
+   * Defaults to `true` when `monthlyQuotaBase > 0`, or `false` when omitted/0.
+   */
+  enableMonthlyQuota?: boolean;
+  monthlyQuotaBase?: number;
+  monthlyQuotaGrowth?: number;
   staminaCosts: {
     till: number;
     plant: number;
@@ -348,6 +397,7 @@ export interface DaySettlementReport {
   totalSoldCount: number;
   justReachedMvpGoal: boolean;
   monthEnded: boolean;
+  quotaEnabled: boolean;
   quotaPaid: number;
   quotaPassed: boolean;
   nextMonth: number;
@@ -488,6 +538,9 @@ export interface UiThemeConfig {
   /** Crossfade duration in milliseconds for `@cg ... fade` transitions (default `360`). */
   cgTransitionMs?: number;
   /** Declarative Pause Menu & HUD theme overrides for game-matched styling. */
+  pixelArtUi?: boolean;
+  pauseMenuLayout?: PauseMenuLayout;
+  simHudLayout?: SimHudLayout;
   pauseBackdrop?: string;
   pausePanelBackground?: string;
   pausePanelTextColor?: string;
@@ -515,7 +568,11 @@ export interface GameManifest {
   enableAutosave?: boolean;
   defaultInteractionRadius?: number;
   defaultMoveSpeed?: number;
+  /** Movement/action scheme (`'point_and_click'` default vs `'direct_action'` WASD + direct click/Space). */
+  controlMode?: ControlMode;
   pauseBgmId?: string;
+  /** Optional declarative Title Screen displayed on boot before entering gameplay. */
+  titleScreen?: TitleScreenConfig;
   engineConfig?: Partial<EngineConfig>;
   /** Optional game-level visual theme & box customization for the HTML/CSS UI overlay. */
   uiTheme?: UiThemeConfig;

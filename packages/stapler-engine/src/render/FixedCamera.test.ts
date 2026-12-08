@@ -84,4 +84,26 @@ describe('FixedCamera', () => {
     expect(cam.cameraLightTarget.position.y).toBeCloseTo(0.85, 5);
     expect(cam.cameraLightTarget.position.z).toBeCloseTo(3, 5);
   });
+
+  it('gently drifts focus within bounds via updateDrift for live title backdrops', () => {
+    const cam = new FixedCamera({
+      fov: 38,
+      offset: [0, 10, 11],
+      lookAtOffset: [0, 0.5, 0],
+      followPlayer: true,
+      bounds: { minX: 17, maxX: 31, minZ: 15, maxZ: 29 },
+    });
+
+    cam.snapTo(23.5, 18.5);
+    for (let i = 0; i < 40; i += 1) {
+      cam.updateDrift(0.05, 23.5, 18.5, 2.2, 0.4);
+    }
+
+    const focus = cam.getFocusPoint();
+    expect(focus.x).toBeGreaterThanOrEqual(17);
+    expect(focus.x).toBeLessThanOrEqual(31);
+    expect(focus.z).toBeGreaterThanOrEqual(15);
+    expect(focus.z).toBeLessThanOrEqual(29);
+    expect(Math.hypot(focus.x - 23.5, focus.z - 18.5)).toBeGreaterThan(0.1);
+  });
 });

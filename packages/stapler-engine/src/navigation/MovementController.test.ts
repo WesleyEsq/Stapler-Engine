@@ -33,7 +33,12 @@ class FakeEventTarget {
   }
 }
 
-function createHarness() {
+function createHarness(
+  options: {
+    controlMode?: 'point_and_click' | 'direct_action';
+    onFloorClick?: (tile: { col: number; row: number; x: number; z: number }) => boolean;
+  } = {},
+) {
   const fakeWindow = new FakeEventTarget();
   const fakeDom = new FakeEventTarget();
   vi.stubGlobal('window', fakeWindow);
@@ -81,8 +86,10 @@ function createHarness() {
     interactions,
     moveSpeed: 4.0,
     agentRadius: 0.28,
+    controlMode: options.controlMode,
     onPathChanged,
     onNearestChanged,
+    onFloorClick: options.onFloorClick,
   });
 
   return {
@@ -206,5 +213,40 @@ describe('MovementController', () => {
     expect(h.fakeWindow.listeners.get('keyup')?.size ?? 0).toBe(0);
     expect(h.fakeDom.listeners.get('pointerdown')?.size ?? 0).toBe(0);
     expect(h.fakeDom.listeners.get('pointermove')?.size ?? 0).toBe(0);
+  });
+
+  it('disables floor click-to-walk in direct_action mode while keeping WASD, onFloorClick, and in-range clicks active', () => {
+    const onFloorClick = vi.fn(() => false);
+    const h = createHarness({ controlMode: 'direct_action', onFloorClick });
+
+    // Clicking the floor notifies onFloorClick but does NOT initiate click-to-walk
+    h.fakeDom.dispatch('pointerdown', { button: 0, clientX: 400, clientY: 300 });
+    expect(onFloorClick).toHaveBeenCalledTimes(1);
+    expect(h.controller.clickMarker.visible).toBe(false);
+    expect(h.onPathChanged).not.toHaveBeenCalled();
+
+    // Clicking an out-of-range interactable does not auto-walk; clicking in-range activates it
+    const hitbox = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2, 1.4));
+    hitbox.position.set(5, 1, 5);
+    hitbox.updateMatrixWorld(true);
+    h.interactions.registerInteractable({
+      id: 'sell_box',
+      kind: 'trigger',
+      x: 5,
+      z: 5,
+      interactionRadius: 1.5,
+      hitbox,
+      action: 'sell_box',
+    });
+
+    h.fakeDom.dispatch('pointerdown', { button: 0, clientX: 400, clientY: 300 });
+    expect(h.onTriggerFired).not.toHaveBeenCalled();
+    expect(h.controller.clickMarker.visible).toBe(false);
+
+    h.sprite.setPosition(4.2, 5);
+    h.fakeDom.dispatch('pointerdown', { button: 0, clientX: 400, clientY: 300 });
+    expect(h.onTriggerFired).toHaveBeenCalledWith(expect.objectContaining({ id: 'sell_box' }));
+
+    h.controller.dispose();
   });
 });

@@ -216,12 +216,27 @@ export class SceneManager {
     // 1. Configure LightingRig (manifest lights + Tiled lights)
     const dynamicLighting = envConfig.dynamicLighting ?? true;
     const lighting = new LightingRig(this.engineConfig);
-    lighting.configure([...(envConfig.lights ?? []), ...parsed.lights]);
+    const shadowAreaRadius = Math.max(
+      14,
+      Math.ceil(Math.max(parsed.width, parsed.height) * 0.55),
+    );
+    lighting.configure([...(envConfig.lights ?? []), ...parsed.lights], shadowAreaRadius);
     lighting.setDynamicLighting(dynamicLighting);
     this.threeScene.add(lighting.group);
     this.playerSprite.setFlatLighting(!dynamicLighting);
 
-    // 2. Spawn .glb props defined in Tiled
+    // 2. Spawn .glb props defined in Tiled (preload unique prototypes in parallel first)
+    if (typeof this.propLoader.loadPrototype === 'function') {
+      const uniquePropUrls = Array.from(new Set(parsed.props.map((p) => p.modelUrl)));
+      await Promise.all(
+        uniquePropUrls.map((url) =>
+          this.propLoader.loadPrototype(url, 'scene').catch((err) => {
+            console.warn(`[SceneManager] Failed to preload prop "${url}":`, err);
+          }),
+        ),
+      );
+    }
+
     for (const propDef of parsed.props) {
       try {
         const spawned = await this.propLoader.spawn(propDef.modelUrl, {
@@ -390,6 +405,7 @@ export class SceneManager {
       interactions,
       moveSpeed: this.manifest.defaultMoveSpeed ?? 4.4,
       agentRadius: 0.28,
+      controlMode: this.manifest.controlMode ?? 'point_and_click',
       onPathChanged: (waypoints) => debugOverlay.setActivePath(waypoints),
       onNearestChanged: (target) => this.onNearestInteractableChanged?.(target),
       onFloorHover: (tile) => this.onFloorHover?.(tile),

@@ -154,6 +154,51 @@ describe('validateGameManifest', () => {
     ((badSimPrices.simulation as Record<string, unknown>).crops as Record<string, Record<string, unknown>>).onion!.minSellPrice = 50;
     expect(() => validateGameManifest(badSimPrices)).toThrow(/minSellPrice <= baseSellPrice/);
 
+    // Cozy simulation with monthly quotas disabled omits monthlyQuotaBase/Growth cleanly
+    const cozySimManifest = structuredClone(simManifest) as Record<string, unknown>;
+    const cozySim = cozySimManifest.simulation as Record<string, unknown>;
+    cozySim.enableMonthlyQuota = false;
+    delete cozySim.monthlyQuotaBase;
+    delete cozySim.monthlyQuotaGrowth;
+    expect(validateGameManifest(cozySimManifest).simulation?.enableMonthlyQuota).toBe(false);
+
+    const badQuotaFlag = structuredClone(cozySimManifest) as Record<string, unknown>;
+    (badQuotaFlag.simulation as Record<string, unknown>).enableMonthlyQuota = 'no';
+    expect(() => validateGameManifest(badQuotaFlag)).toThrow(/enableMonthlyQuota/);
+
+    // Control mode, declarative pixel-art UI theme, and Title Screen validation
+    const titledManifest = structuredClone(cozySimManifest) as Record<string, unknown>;
+    titledManifest.controlMode = 'direct_action';
+    titledManifest.uiTheme = {
+      pixelArtUi: true,
+      pauseMenuLayout: 'hierarchical',
+      simHudLayout: 'top_icons',
+    };
+    titledManifest.titleScreen = {
+      backdrop: 'scene',
+      sceneEnvironmentId: 'room',
+      cameraFocus: [5, 5],
+      titleKey: 'title_game',
+      bgmId: 'bgm_pause',
+      credits: [{ roleKey: 'role_art', name: 'Artist' }],
+    };
+    const validatedTitled = validateGameManifest(titledManifest);
+    expect(validatedTitled.controlMode).toBe('direct_action');
+    expect(validatedTitled.titleScreen?.backdrop).toBe('scene');
+    expect(validatedTitled.uiTheme?.pauseMenuLayout).toBe('hierarchical');
+
+    const badControl = structuredClone(titledManifest) as Record<string, unknown>;
+    badControl.controlMode = 'twin_stick';
+    expect(() => validateGameManifest(badControl)).toThrow(/controlMode/);
+
+    const badTitleEnv = structuredClone(titledManifest) as Record<string, unknown>;
+    (badTitleEnv.titleScreen as Record<string, unknown>).sceneEnvironmentId = 'missing_env';
+    expect(() => validateGameManifest(badTitleEnv)).toThrow(/sceneEnvironmentId/);
+
+    const badPauseLayout = structuredClone(titledManifest) as Record<string, unknown>;
+    (badPauseLayout.uiTheme as Record<string, unknown>).pauseMenuLayout = 'radial';
+    expect(() => validateGameManifest(badPauseLayout)).toThrow(/pauseMenuLayout/);
+
     // Audio entries require valid kind and at least one format URL
     const validOgg = createValidManifest();
     (validOgg.audio as Record<string, unknown>).bgm_main = { kind: 'bgm', ogg: '/audio/main.ogg' };

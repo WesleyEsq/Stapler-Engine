@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Vec2 } from '../types/contracts';
+import type { ControlMode, Vec2 } from '../types/contracts';
 import type { PaperSprite } from '../render/PaperSprite';
 import type { NavGrid } from './NavGrid';
 import { Pathfinder } from './Pathfinder';
@@ -18,6 +18,8 @@ export interface MovementControllerOptions {
   interactions: InteractionSystem;
   moveSpeed?: number;
   agentRadius?: number;
+  /** Movement/action scheme (`'point_and_click'` default vs `'direct_action'`). */
+  controlMode?: ControlMode;
   /** Called whenever the active click-to-move path changes (for DebugOverlay). */
   onPathChanged?: (waypoints: readonly Vec2[]) => void;
   /** Called whenever the hovered interactable under the pointer changes. */
@@ -54,6 +56,7 @@ export class MovementController {
   private readonly interactions: InteractionSystem;
   private readonly moveSpeed: number;
   private readonly agentRadius: number;
+  private readonly controlMode: ControlMode;
   private readonly onPathChanged?: (waypoints: readonly Vec2[]) => void;
   private readonly onHoverChanged?: (target: InteractableTarget | null) => void;
   private readonly onNearestChanged?: (target: InteractableTarget | null) => void;
@@ -87,6 +90,7 @@ export class MovementController {
     this.interactions = options.interactions;
     this.moveSpeed = options.moveSpeed ?? 4.4;
     this.agentRadius = options.agentRadius ?? 0.28;
+    this.controlMode = options.controlMode ?? 'point_and_click';
     this.onPathChanged = options.onPathChanged;
     this.onHoverChanged = options.onHoverChanged;
     this.onNearestChanged = options.onNearestChanged;
@@ -180,6 +184,20 @@ export class MovementController {
     return this.nearestInteractable;
   }
 
+  getLastFacingVec(): Vec2 {
+    return { ...this.lastFacingVec };
+  }
+
+  faceToward(targetX: number, targetZ: number): void {
+    const pos = this.sprite.getPosition();
+    const dx = targetX - pos.x;
+    const dz = targetZ - pos.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) return;
+    this.lastFacingVec = { x: dx / len, z: dz / len };
+    this.updateSpriteFacing(dx / len, dz / len);
+  }
+
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (!this.enabled) return;
     const code = e.code;
@@ -253,6 +271,10 @@ export class MovementController {
         return;
       }
 
+      if (this.controlMode === 'direct_action') {
+        return;
+      }
+
       const approach = this.interactions.findApproachPoint(
         this.navGrid,
         pos,
@@ -282,6 +304,10 @@ export class MovementController {
     if (!hitTile) return;
 
     if (this.onFloorClick?.(hitTile, pos)) {
+      return;
+    }
+
+    if (this.controlMode === 'direct_action') {
       return;
     }
 

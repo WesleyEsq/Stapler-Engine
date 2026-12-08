@@ -41,6 +41,20 @@ describe('ModeFsm, clampSimulationDt, EventBus & GameState', () => {
     expect(seen[3]).toEqual({ from: 'PAUSED', to: 'DIALOGUE' });
   });
 
+  it('supports TITLE mode transitions for boot, new game/load, and pause -> exit to title', () => {
+    const fsm = new ModeFsm();
+    fsm.transition('LOADING');
+    fsm.transition('TITLE');
+    expect(fsm.getMode()).toBe('TITLE');
+    expect(fsm.canTransition('PAUSED')).toBe(false);
+
+    fsm.transition('LOADING');
+    fsm.transition('EXPLORE');
+    fsm.transition('PAUSED');
+    fsm.transition('TITLE');
+    expect(fsm.getMode()).toBe('TITLE');
+  });
+
   it('clamps simulation delta time to <= 0.05s and handles negative/NaN values safely', () => {
     expect(clampSimulationDt(0.016)).toBeCloseTo(0.016, 5);
     expect(clampSimulationDt(10.0)).toBe(MAX_SIMULATION_DT);

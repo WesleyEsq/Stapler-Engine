@@ -78,7 +78,7 @@ export class LightingRig {
           light.castShadow = true;
           light.shadow.mapSize.set(2048, 2048);
           light.shadow.camera.near = 1;
-          light.shadow.camera.far = 45;
+          light.shadow.camera.far = Math.max(45, shadowRadius * 3);
           light.shadow.camera.left = -shadowRadius;
           light.shadow.camera.right = shadowRadius;
           light.shadow.camera.top = shadowRadius;

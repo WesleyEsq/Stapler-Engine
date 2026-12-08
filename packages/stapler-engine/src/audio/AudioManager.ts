@@ -152,6 +152,7 @@ export class AudioManager {
   private activeBgmId: string | null = null;
   private activeBgmSource: AudioBufferSourceNode | null = null;
   private queuedBgmId: string | null = null;
+  private bgmRequestToken = 0;
   private activeVoiceSource: AudioBufferSourceNode | null = null;
 
   private bgmVolume = 0.7;
@@ -171,8 +172,9 @@ export class AudioManager {
     this.preferredFormat = detectPreferredAudioFormat();
 
     if (typeof window !== 'undefined') {
-      window.addEventListener('pointerdown', this.unlockHandler, { once: true });
-      window.addEventListener('keydown', this.unlockHandler, { once: true });
+      // Capture phase ensures overlays calling stopPropagation() on pointerdown still unlock Web Audio.
+      window.addEventListener('pointerdown', this.unlockHandler, { once: true, capture: true });
+      window.addEventListener('keydown', this.unlockHandler, { once: true, capture: true });
     }
   }
 
@@ -227,10 +229,11 @@ export class AudioManager {
       return;
     }
 
+    const token = ++this.bgmRequestToken;
     const buffer = await this.loadBuffer(trackId);
-    if (!buffer || !this.ctx || !this.bgmGain) return;
+    if (token !== this.bgmRequestToken || !buffer || !this.ctx || !this.bgmGain) return;
 
-    this.stopBgm();
+    this.stopActiveBgmSource();
 
     const source = this.ctx.createBufferSource();
     source.buffer = buffer;
@@ -250,6 +253,12 @@ export class AudioManager {
   }
 
   stopBgm(): void {
+    this.bgmRequestToken += 1;
+    this.queuedBgmId = null;
+    this.stopActiveBgmSource();
+  }
+
+  private stopActiveBgmSource(): void {
     if (this.activeBgmSource) {
       try {
         this.activeBgmSource.stop();
@@ -314,8 +323,8 @@ export class AudioManager {
 
   dispose(): void {
     if (typeof window !== 'undefined') {
-      window.removeEventListener('pointerdown', this.unlockHandler);
-      window.removeEventListener('keydown', this.unlockHandler);
+      window.removeEventListener('pointerdown', this.unlockHandler, { capture: true });
+      window.removeEventListener('keydown', this.unlockHandler, { capture: true });
     }
     this.stopBgm();
     this.stopVoice();

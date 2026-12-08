@@ -1,4 +1,4 @@
-import type { CgAssetSpec, EngineMode, UiThemeConfig } from '../types/contracts';
+import type { CgAssetSpec, EngineMode, TitleScreenConfig, UiThemeConfig } from '../types/contracts';
 import type { I18nStore } from '../dialogue/I18nStore';
 import { DevHudView, type DevHudCallbacks } from './DevHudView';
 import { DialogueView } from './DialogueView';
@@ -8,6 +8,7 @@ import {
   SimulationHudView,
   type SimulationHudCallbacks,
 } from './SimulationHudView';
+import { TitleScreenView, type TitleScreenCallbacks } from './TitleScreenView';
 
 export interface UIOverlayOptions {
   container: HTMLElement;
@@ -17,6 +18,10 @@ export interface UIOverlayOptions {
   portraits?: Record<string, Record<string, string>>;
   cgs?: Record<string, string | CgAssetSpec>;
   theme?: UiThemeConfig;
+  titleScreen?: {
+    config: TitleScreenConfig;
+    callbacks: TitleScreenCallbacks;
+  };
   devHud?: {
     title?: string;
     subtitle?: string;
@@ -38,6 +43,7 @@ export class UIOverlay {
   readonly root: HTMLDivElement;
   readonly devHud: DevHudView | null;
   readonly simulationHud: SimulationHudView | null;
+  readonly titleScreen: TitleScreenView | null;
   readonly dialogue: DialogueView;
   readonly pauseMenu: PauseMenuView;
   readonly loading: LoadingView;
@@ -86,6 +92,8 @@ export class UIOverlay {
       supportedLocales: options.supportedLocales,
       slotIds: options.slotIds,
       subtitleKey: options.theme?.pauseSubtitleKey,
+      layout: options.theme?.pauseMenuLayout,
+      hasTitleScreen: Boolean(options.titleScreen),
       callbacks: options.pauseCallbacks,
     });
 
@@ -93,7 +101,19 @@ export class UIOverlay {
       ? new SimulationHudView({
           parent: this.root,
           i18n: options.i18n,
+          layout: options.theme?.simHudLayout,
           callbacks: options.simulationCallbacks,
+        })
+      : null;
+
+    this.titleScreen = options.titleScreen
+      ? new TitleScreenView({
+          parent: this.root,
+          i18n: options.i18n,
+          config: options.titleScreen.config,
+          supportedLocales: options.supportedLocales,
+          slotIds: options.slotIds,
+          callbacks: options.titleScreen.callbacks,
         })
       : null;
 
@@ -105,6 +125,11 @@ export class UIOverlay {
       for (const cls of theme.customCssClass.split(/\s+/).filter(Boolean)) {
         this.root.classList.add(cls);
       }
+    }
+    if (theme.pixelArtUi) {
+      this.root.dataset.pixelArt = 'true';
+    } else {
+      delete this.root.dataset.pixelArt;
     }
     const setVar = (name: string, val: string | number | undefined): void => {
       if (val !== undefined) {
@@ -949,6 +974,434 @@ function ensureDefaultStyles(): void {
 
 @keyframes stapler-spin {
   to { transform: rotate(360deg); }
+}
+
+/* --- Hierarchical Menu Stack & Confirmations --- */
+.stapler-pause-panel.is-compact {
+  width: min(340px, 90vw);
+}
+
+.stapler-pause-header.is-centered {
+  justify-content: center;
+  text-align: center;
+}
+
+.stapler-menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stapler-menu-item {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 0.92em;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+.stapler-menu-item.is-focused {
+  outline: 2px solid var(--stapler-accent, #f2a93b);
+  outline-offset: 2px;
+}
+
+.stapler-pause-confirm-msg {
+  font-size: 0.9em;
+  line-height: 1.45;
+  padding: 10px 12px;
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.14));
+  border-radius: 8px;
+}
+
+.stapler-pause-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* --- Title Screen Overlay --- */
+.stapler-title-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stapler-title-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(22, 18, 12, 0.12) 0%,
+    rgba(16, 13, 9, 0.56) 100%
+  );
+}
+
+.stapler-title-bg-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.stapler-title-content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: clamp(22px, 5vh, 56px) 20px clamp(16px, 3vh, 28px);
+  box-sizing: border-box;
+}
+
+.stapler-title-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  max-width: 92vw;
+  margin-top: clamp(4px, 1.5vh, 16px);
+}
+
+.stapler-title-logo {
+  max-width: min(560px, 88vw);
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.stapler-title-logo.is-pixel-art {
+  image-rendering: pixelated;
+}
+
+.stapler-title-heading {
+  margin: 0;
+  font-size: clamp(2.8rem, 7.2vw, 5.4rem);
+  line-height: 1.02;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff8e7;
+  text-shadow:
+    -3px -3px 0 #3b2412,
+    3px -3px 0 #3b2412,
+    -3px 3px 0 #3b2412,
+    3px 3px 0 #3b2412,
+    0 7px 0 #26160a,
+    0 14px 28px rgba(0, 0, 0, 0.55);
+}
+
+.stapler-title-subtitle {
+  font-size: 0.92em;
+  font-weight: 700;
+  color: #f6ecd8;
+  background: rgba(34, 22, 12, 0.68);
+  border: 1px solid rgba(255, 232, 190, 0.35);
+  padding: 5px 14px;
+  border-radius: 6px;
+}
+
+.stapler-title-subtitle.is-splash {
+  align-self: flex-end;
+  margin-top: -8px;
+  margin-right: clamp(-10px, 1vw, 12px);
+  background: transparent;
+  border: none;
+  padding: 2px 6px;
+  font-size: clamp(0.95rem, 1.85vw, 1.35rem);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  color: #ffe44d;
+  text-shadow:
+    2px 2px 0 #3b2412,
+    -2px -2px 0 #3b2412,
+    2px -2px 0 #3b2412,
+    -2px 2px 0 #3b2412,
+    0 5px 12px rgba(0, 0, 0, 0.5);
+  transform-origin: center;
+  animation: stapler-splash-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes stapler-splash-pulse {
+  0%, 100% { transform: rotate(-6deg) scale(1); }
+  50% { transform: rotate(-6deg) scale(1.07); }
+}
+
+.stapler-title-panel {
+  width: min(320px, 90vw);
+  max-height: 62vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--stapler-pause-bg, rgba(28, 25, 22, 0.92));
+  color: var(--stapler-pause-text, #f4efe6);
+  border: var(--stapler-pause-border-width, 2px) solid var(--stapler-pause-border, rgba(255, 255, 255, 0.25));
+  border-radius: var(--stapler-pause-radius, 12px);
+  padding: 16px 18px;
+  box-shadow: var(--stapler-pause-shadow, 0 18px 44px rgba(0, 0, 0, 0.52));
+}
+
+.stapler-title-panel.is-subview {
+  width: min(540px, 92vw);
+}
+
+.stapler-credits-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stapler-credits-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 9px 12px;
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.14));
+  border-radius: 6px;
+}
+
+.stapler-credits-name {
+  font-size: 0.94em;
+  font-weight: 800;
+  text-align: left;
+}
+
+.stapler-credits-role {
+  font-size: 0.8em;
+  color: var(--stapler-pause-muted, #b7bdcc);
+  font-weight: 600;
+  text-align: left;
+}
+
+.stapler-title-footer {
+  font-size: 0.74em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: rgba(255, 248, 232, 0.85);
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+}
+
+/* --- Top-Icons Simulation HUD Layout --- */
+.stapler-sim-hud.is-layout-top_icons .stapler-sim-status {
+  top: 12px;
+  left: 12px;
+  padding: 7px 10px;
+  min-width: 224px;
+}
+
+.stapler-sim-clock-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stapler-sim-dial-box {
+  width: 58px;
+  height: 36px;
+  flex-shrink: 0;
+  background: #2f1f12;
+  border: 2px solid var(--stapler-pause-border, #7a4e28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.stapler-sim-dial-svg {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.stapler-sim-clock-meta {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stapler-sim-phase {
+  font-size: 0.74em;
+  font-weight: 800;
+  color: var(--stapler-pause-muted, #735538);
+  text-transform: uppercase;
+}
+
+.stapler-sim-phase.is-dusk {
+  color: #c75b12;
+}
+
+.stapler-sim-stam-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 104px;
+}
+
+.stapler-sim-stam-inline .stapler-sim-bar-track {
+  flex: 1;
+  min-width: 46px;
+}
+
+.stapler-sim-hud.is-layout-top_icons .stapler-sim-hotbar {
+  top: 12px;
+  bottom: auto;
+  left: auto;
+  right: 12px;
+  transform: none;
+  padding: 6px 8px;
+  gap: 5px;
+}
+
+.stapler-sim-hud.is-layout-top_icons .stapler-sim-toast {
+  top: 86px;
+  bottom: auto;
+}
+
+.stapler-sim-icon-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 52px;
+  padding: 5px 6px 4px;
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.08));
+  color: var(--stapler-pause-text, #3b2818);
+  border: 2px solid var(--stapler-pause-card-border, rgba(122, 78, 40, 0.55));
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.stapler-sim-icon-btn.is-active {
+  background: var(--stapler-pause-primary-bg, #4d8a3f);
+  color: var(--stapler-pause-primary-text, #fffdf7);
+  border-color: var(--stapler-accent, #d97b29);
+}
+
+.stapler-sim-icon-art {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stapler-sim-icon-art svg {
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+}
+
+.stapler-sim-icon-label {
+  font-size: 0.62em;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.stapler-sim-icon-key {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 0.54em;
+  font-weight: 800;
+  opacity: 0.72;
+  line-height: 1;
+}
+
+.stapler-sim-icon-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  font-size: 0.58em;
+  font-weight: 900;
+  padding: 1px 3px;
+  background: rgba(34, 22, 12, 0.85);
+  color: #fff6dc;
+  line-height: 1;
+}
+
+/* --- Declarative Pixel-Art UI Mode (uiTheme.pixelArtUi: true) --- */
+.stapler-ui-root[data-pixel-art='true'] {
+  font-family: var(--stapler-font-family, 'Courier New', ui-monospace, monospace);
+  image-rendering: pixelated;
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-pause-panel,
+.stapler-ui-root[data-pixel-art='true'] .stapler-title-panel,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-status,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-hotbar,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-modal {
+  border-radius: 0;
+  border-width: 3px;
+  border-style: solid;
+  box-shadow:
+    inset 0 0 0 2px var(--stapler-pause-card-border, #b89563),
+    0 0 0 3px #2b1a0e,
+    6px 6px 0 0 rgba(20, 12, 6, 0.62);
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-btn,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-icon-btn,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-tool-btn,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-action-btn,
+.stapler-ui-root[data-pixel-art='true'] .stapler-select {
+  border-radius: 0;
+  border-width: 2px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.22),
+    3px 3px 0 0 rgba(26, 16, 8, 0.48);
+  transition: transform 0.05s steps(2);
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-btn:active:not(:disabled),
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-icon-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.22),
+    1px 1px 0 0 rgba(26, 16, 8, 0.45);
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-save-row,
+.stapler-ui-root[data-pixel-art='true'] .stapler-setting-row,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-modal-row,
+.stapler-ui-root[data-pixel-art='true'] .stapler-credits-row,
+.stapler-ui-root[data-pixel-art='true'] .stapler-pause-confirm-msg,
+.stapler-ui-root[data-pixel-art='true'] .stapler-pause-ledger,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-bar-track,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-toast,
+.stapler-ui-root[data-pixel-art='true'] .stapler-interact-prompt,
+.stapler-ui-root[data-pixel-art='true'] .stapler-title-subtitle {
+  border-radius: 0;
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-interact-prompt,
+.stapler-ui-root[data-pixel-art='true'] .stapler-sim-toast {
+  background: var(--stapler-pause-bg, #f6ecd8);
+  color: var(--stapler-pause-text, #3b2818);
+  border: 3px solid var(--stapler-pause-border, #7a4e28);
+  box-shadow:
+    0 0 0 2px #2b1a0e,
+    4px 4px 0 0 rgba(20, 12, 6, 0.55);
 }
 `;
   document.head.appendChild(style);

@@ -23,6 +23,11 @@
       "id": "bgm_raid",
       "source": "boss battle.wav",
       "kind": "bgm"
+    },
+    {
+      "id": "bgm_title",
+      "source": "start.wav",
+      "kind": "bgm"
     }
   ]
 }

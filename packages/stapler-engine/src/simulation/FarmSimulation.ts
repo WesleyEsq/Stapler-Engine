@@ -70,7 +70,7 @@ export class FarmSimulation {
     this.money = this.config.startingMoney;
     this.stamina = Math.min(this.config.maxStamina, this.config.startingStamina);
     this.monthEarnings = 0;
-    this.currentQuota = this.config.monthlyQuotaBase;
+    this.currentQuota = this.isQuotaEnabled() ? (this.config.monthlyQuotaBase ?? 0) : 0;
     this.totalSoldCount = 0;
     this.firstSaleCompleted = false;
     this.runStatus = 'playing';
@@ -125,6 +125,13 @@ export class FarmSimulation {
 
   getMaxStamina(): number {
     return this.config.maxStamina;
+  }
+
+  isQuotaEnabled(): boolean {
+    if (typeof this.config.enableMonthlyQuota === 'boolean') {
+      return this.config.enableMonthlyQuota;
+    }
+    return (this.config.monthlyQuotaBase ?? 0) > 0;
   }
 
   getCurrentQuota(): number {
@@ -399,17 +406,22 @@ export class FarmSimulation {
     this.dayElapsedSeconds = 0;
 
     const monthEnded = this.day >= this.config.daysPerMonth;
+    const quotaEnabled = this.isQuotaEnabled();
     let quotaPaid = 0;
     let quotaPassed = true;
 
     if (monthEnded) {
-      if (this.money >= this.currentQuota) {
+      if (!quotaEnabled) {
+        this.month += 1;
+        this.day = 1;
+        this.monthEarnings = 0;
+      } else if (this.money >= this.currentQuota) {
         quotaPaid = this.currentQuota;
         this.money -= quotaPaid;
         this.month += 1;
         this.day = 1;
         this.monthEarnings = 0;
-        this.currentQuota += this.config.monthlyQuotaGrowth;
+        this.currentQuota += this.config.monthlyQuotaGrowth ?? 0;
       } else {
         quotaPassed = false;
         this.runStatus = 'auction_lost';
@@ -429,6 +441,7 @@ export class FarmSimulation {
       totalSoldCount: this.totalSoldCount,
       justReachedMvpGoal,
       monthEnded,
+      quotaEnabled,
       quotaPaid,
       quotaPassed,
       nextMonth: this.month,
@@ -469,10 +482,11 @@ export class FarmSimulation {
     this.money = Math.max(0, snap.money);
     this.stamina = Math.max(0, Math.min(this.config.maxStamina, snap.stamina));
     this.monthEarnings = Math.max(0, snap.monthEarnings);
-    this.currentQuota = Math.max(0, snap.currentQuota);
+    this.currentQuota = this.isQuotaEnabled() ? Math.max(0, snap.currentQuota) : 0;
     this.totalSoldCount = Math.max(0, snap.totalSoldCount);
     this.firstSaleCompleted = Boolean(snap.firstSaleCompleted);
-    this.runStatus = snap.runStatus === 'auction_lost' ? 'auction_lost' : 'playing';
+    this.runStatus =
+      this.isQuotaEnabled() && snap.runStatus === 'auction_lost' ? 'auction_lost' : 'playing';
     this.activeTool = snap.activeTool ?? 'smart';
     if (snap.activeCropId && this.config.crops[snap.activeCropId]) {
       this.activeCropId = snap.activeCropId;

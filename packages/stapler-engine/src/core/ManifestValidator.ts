@@ -170,6 +170,116 @@ export function validateGameManifest(raw: unknown): GameManifest {
     }
   }
 
+  if (
+    raw.controlMode !== undefined &&
+    raw.controlMode !== 'point_and_click' &&
+    raw.controlMode !== 'direct_action'
+  ) {
+    throw new ManifestValidationError(
+      'GameManifest.controlMode must be "point_and_click" or "direct_action" when provided.',
+    );
+  }
+
+  if (raw.uiTheme !== undefined) {
+    if (!isRecord(raw.uiTheme)) {
+      throw new ManifestValidationError('GameManifest.uiTheme must be an object.');
+    }
+    const theme = raw.uiTheme;
+    if (theme.pixelArtUi !== undefined && typeof theme.pixelArtUi !== 'boolean') {
+      throw new ManifestValidationError(
+        'GameManifest.uiTheme.pixelArtUi must be a boolean when provided.',
+      );
+    }
+    if (
+      theme.pauseMenuLayout !== undefined &&
+      theme.pauseMenuLayout !== 'tabs' &&
+      theme.pauseMenuLayout !== 'hierarchical'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.uiTheme.pauseMenuLayout must be "tabs" or "hierarchical" when provided.',
+      );
+    }
+    if (
+      theme.simHudLayout !== undefined &&
+      theme.simHudLayout !== 'classic' &&
+      theme.simHudLayout !== 'top_icons'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.uiTheme.simHudLayout must be "classic" or "top_icons" when provided.',
+      );
+    }
+  }
+
+  if (raw.titleScreen !== undefined) {
+    if (!isRecord(raw.titleScreen)) {
+      throw new ManifestValidationError('GameManifest.titleScreen must be an object.');
+    }
+    const ts = raw.titleScreen;
+    if (ts.backdrop !== 'scene' && ts.backdrop !== 'image' && ts.backdrop !== 'color') {
+      throw new ManifestValidationError(
+        'GameManifest.titleScreen.backdrop must be "scene", "image", or "color".',
+      );
+    }
+    assertNonEmptyString(ts.titleKey, 'titleScreen.titleKey');
+    if (
+      ts.subtitleStyle !== undefined &&
+      ts.subtitleStyle !== 'banner' &&
+      ts.subtitleStyle !== 'splash'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.titleScreen.subtitleStyle must be "banner" or "splash" when provided.',
+      );
+    }
+    if (ts.backdrop === 'scene') {
+      const sceneEnvId = assertNonEmptyString(
+        ts.sceneEnvironmentId,
+        'titleScreen.sceneEnvironmentId',
+      );
+      if (!(sceneEnvId in raw.environments)) {
+        throw new ManifestValidationError(
+          `GameManifest.titleScreen.sceneEnvironmentId "${sceneEnvId}" does not exist in environments.`,
+        );
+      }
+    }
+    if (ts.backdrop === 'image') {
+      assertNonEmptyString(ts.imageUrl, 'titleScreen.imageUrl');
+    }
+    if (ts.bgmId !== undefined) {
+      const bgmId = assertNonEmptyString(ts.bgmId, 'titleScreen.bgmId');
+      if (!(bgmId in raw.audio)) {
+        throw new ManifestValidationError(
+          `GameManifest.titleScreen.bgmId "${bgmId}" does not exist in audio.`,
+        );
+      }
+    }
+    if (ts.cameraFocus !== undefined) {
+      if (
+        !Array.isArray(ts.cameraFocus) ||
+        ts.cameraFocus.length !== 2 ||
+        !ts.cameraFocus.every((n) => typeof n === 'number' && Number.isFinite(n))
+      ) {
+        throw new ManifestValidationError(
+          'GameManifest.titleScreen.cameraFocus must be a [x, z] pair of finite numbers.',
+        );
+      }
+    }
+    if (ts.credits !== undefined) {
+      if (!Array.isArray(ts.credits)) {
+        throw new ManifestValidationError('GameManifest.titleScreen.credits must be an array.');
+      }
+      for (let i = 0; i < ts.credits.length; i += 1) {
+        const entry = ts.credits[i];
+        if (!isRecord(entry)) {
+          throw new ManifestValidationError(
+            `GameManifest.titleScreen.credits[${i}] must be an object.`,
+          );
+        }
+        assertNonEmptyString(entry.roleKey, `titleScreen.credits[${i}].roleKey`);
+        assertNonEmptyString(entry.name, `titleScreen.credits[${i}].name`);
+      }
+    }
+  }
+
   if (raw.simulation !== undefined) {
     if (!isRecord(raw.simulation)) {
       throw new ManifestValidationError('GameManifest.simulation must be an object.');
@@ -180,8 +290,30 @@ export function validateGameManifest(raw: unknown): GameManifest {
     assertNonNegativeNumber(sim.startingMoney, 'simulation.startingMoney');
     assertPositiveNumber(sim.maxStamina, 'simulation.maxStamina');
     assertNonNegativeNumber(sim.startingStamina, 'simulation.startingStamina');
-    assertPositiveNumber(sim.monthlyQuotaBase, 'simulation.monthlyQuotaBase');
-    assertNonNegativeNumber(sim.monthlyQuotaGrowth, 'simulation.monthlyQuotaGrowth');
+    if (
+      sim.enableMonthlyQuota !== undefined &&
+      typeof sim.enableMonthlyQuota !== 'boolean'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.simulation.enableMonthlyQuota must be a boolean when provided.',
+      );
+    }
+    const quotaEnabled =
+      sim.enableMonthlyQuota ??
+      (sim.monthlyQuotaBase !== undefined &&
+        typeof sim.monthlyQuotaBase === 'number' &&
+        sim.monthlyQuotaBase > 0);
+    if (quotaEnabled) {
+      assertPositiveNumber(sim.monthlyQuotaBase, 'simulation.monthlyQuotaBase');
+      assertNonNegativeNumber(sim.monthlyQuotaGrowth, 'simulation.monthlyQuotaGrowth');
+    } else {
+      if (sim.monthlyQuotaBase !== undefined) {
+        assertNonNegativeNumber(sim.monthlyQuotaBase, 'simulation.monthlyQuotaBase');
+      }
+      if (sim.monthlyQuotaGrowth !== undefined) {
+        assertNonNegativeNumber(sim.monthlyQuotaGrowth, 'simulation.monthlyQuotaGrowth');
+      }
+    }
 
     if (!isRecord(sim.staminaCosts)) {
       throw new ManifestValidationError('GameManifest.simulation.staminaCosts must be an object.');

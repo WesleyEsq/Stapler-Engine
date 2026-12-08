@@ -91,6 +91,8 @@ export { DialogueView } from './ui/DialogueView';
 export type { DialogueViewOptions } from './ui/DialogueView';
 export { PauseMenuView } from './ui/PauseMenuView';
 export type { PauseMenuCallbacks, PauseMenuViewOptions } from './ui/PauseMenuView';
+export { TitleScreenView } from './ui/TitleScreenView';
+export type { TitleScreenCallbacks, TitleScreenViewOptions, TitleSubView } from './ui/TitleScreenView';
 export { LoadingView } from './ui/LoadingView';
 export { SimulationHudView } from './ui/SimulationHudView';
 export type { SimulationHudCallbacks, SimulationHudViewOptions } from './ui/SimulationHudView';

@@ -4,11 +4,12 @@ import type { EventBus } from './EventBus';
 export const MAX_SIMULATION_DT = 0.05;
 
 const ALLOWED_TRANSITIONS: Record<EngineMode, readonly EngineMode[]> = {
-  BOOT: ['LOADING'],
-  LOADING: ['EXPLORE', 'DIALOGUE'],
-  EXPLORE: ['DIALOGUE', 'PAUSED', 'LOADING'],
-  DIALOGUE: ['EXPLORE', 'PAUSED', 'LOADING'],
-  PAUSED: ['EXPLORE', 'DIALOGUE', 'LOADING'],
+  BOOT: ['LOADING', 'TITLE'],
+  LOADING: ['TITLE', 'EXPLORE', 'DIALOGUE'],
+  TITLE: ['LOADING', 'EXPLORE', 'DIALOGUE'],
+  EXPLORE: ['DIALOGUE', 'PAUSED', 'LOADING', 'TITLE'],
+  DIALOGUE: ['EXPLORE', 'PAUSED', 'LOADING', 'TITLE'],
+  PAUSED: ['EXPLORE', 'DIALOGUE', 'LOADING', 'TITLE'],
 };
 
 /** Clamps raw frame delta time to `<= 0.05s` so tab-switches never tunnel collisions. */

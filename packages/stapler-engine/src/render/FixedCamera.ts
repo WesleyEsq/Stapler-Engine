@@ -16,6 +16,7 @@ export class FixedCamera {
   private readonly offset = new THREE.Vector3();
   private readonly lookAtOffset = new THREE.Vector3();
   private cameraLightEnabled = false;
+  private driftTime = 0;
 
   constructor(config: CameraConfig) {
     this.config = { ...config };
@@ -59,9 +60,34 @@ export class FixedCamera {
     return this.cameraLightEnabled;
   }
 
+  getFocusPoint(): { x: number; z: number } {
+    return { x: this.focusPoint.x, z: this.focusPoint.z };
+  }
+
   snapTo(x: number, z: number): void {
     this.setDesiredFocus(x, z);
     this.focusPoint.copy(this.desiredFocus);
+    this.syncTransform();
+  }
+
+  /**
+   * Gently drifts the camera around `(centerX, centerZ)` within `bounds`,
+   * ideal for live 3D Title Screen diorama backdrops.
+   */
+  updateDrift(
+    dt: number,
+    centerX: number,
+    centerZ: number,
+    radius = 1.8,
+    speed = 0.18,
+  ): void {
+    this.driftTime += Math.max(0, dt) * speed;
+    const targetX = centerX + Math.sin(this.driftTime) * radius;
+    const targetZ = centerZ + Math.sin(this.driftTime * 0.7) * (radius * 0.55);
+    this.setDesiredFocus(targetX, targetZ);
+
+    const alpha = 1 - Math.exp(-3.0 * Math.max(0, dt));
+    this.focusPoint.lerp(this.desiredFocus, alpha);
     this.syncTransform();
   }
 

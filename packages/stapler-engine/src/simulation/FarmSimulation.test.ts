@@ -175,7 +175,34 @@ describe('FarmSimulation', () => {
     sim.endDay();
     const monthEnd = sim.endDay();
     expect(monthEnd.monthEnded).toBe(true);
+    expect(monthEnd.quotaEnabled).toBe(true);
     expect(monthEnd.quotaPassed).toBe(false);
     expect(sim.getRunStatus()).toBe('auction_lost');
+  });
+
+  it('advances months peacefully without deductions or auction loss when monthly quotas are disabled', () => {
+    const sim = new FarmSimulation(
+      createTestSimConfig({
+        startingMoney: 15,
+        daysPerMonth: 2,
+        enableMonthlyQuota: false,
+        monthlyQuotaBase: undefined,
+        monthlyQuotaGrowth: undefined,
+      }),
+    );
+
+    expect(sim.isQuotaEnabled()).toBe(false);
+    expect(sim.getCurrentQuota()).toBe(0);
+
+    sim.endDay();
+    const monthEnd = sim.endDay();
+    expect(monthEnd.monthEnded).toBe(true);
+    expect(monthEnd.quotaEnabled).toBe(false);
+    expect(monthEnd.quotaPaid).toBe(0);
+    expect(monthEnd.quotaPassed).toBe(true);
+    expect(sim.getMonth()).toBe(2);
+    expect(sim.getDay()).toBe(1);
+    expect(sim.getMoney()).toBe(15);
+    expect(sim.getRunStatus()).toBe('playing');
   });
 });

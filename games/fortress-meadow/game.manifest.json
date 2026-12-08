@@ -10,7 +10,27 @@
   "enableAutosave": true,
   "defaultInteractionRadius": 1.6,
   "defaultMoveSpeed": 4.8,
+  "controlMode": "direct_action",
   "pauseBgmId": "bgm_pause",
+  "titleScreen": {
+    "backdrop": "scene",
+    "sceneEnvironmentId": "farm_meadow",
+    "cameraFocus": [23.5, 18.5],
+    "cameraDriftRadius": 2.2,
+    "cameraDriftSpeed": 0.16,
+    "titleKey": "title_game_name",
+    "subtitleKey": "title_tagline",
+    "subtitleStyle": "splash",
+    "versionText": "v0.2 · Stapler Engine",
+    "bgmId": "bgm_title",
+    "credits": [
+      { "roleKey": "credit_lowpoly_farm_kitchen", "name": "reodesuxz" },
+      { "roleKey": "credit_farm_buildings", "name": "Quaternius" },
+      { "roleKey": "credit_northern_forest", "name": "Hendrik Creates" },
+      { "roleKey": "credit_tiny_rpg_characters", "name": "Zeerie on itch.io" },
+      { "roleKey": "credit_cute_silly_music", "name": "chajamakesmusic" }
+    ]
+  },
   "engineConfig": {
     "maxTiles": 4096,
     "maxDimension": 64,
@@ -19,15 +39,18 @@
     "maxDpr": 2
   },
   "uiTheme": {
-    "fontFamily": "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif",
+    "fontFamily": "'Courier New', ui-monospace, 'Cascadia Mono', monospace",
+    "pixelArtUi": true,
+    "pauseMenuLayout": "hierarchical",
+    "simHudLayout": "top_icons",
     "accentColor": "#d97b29",
-    "pauseBackdrop": "rgba(28, 20, 14, 0.72)",
+    "pauseBackdrop": "rgba(24, 16, 10, 0.68)",
     "pausePanelBackground": "#f6ecd8",
     "pausePanelTextColor": "#3b2818",
     "pausePanelBorderColor": "#7a4e28",
     "pausePanelBorderWidth": "3px",
-    "pausePanelRadius": "14px",
-    "pausePanelShadow": "0 20px 48px rgba(24, 15, 8, 0.55), inset 0 0 0 2px #d9c39b",
+    "pausePanelRadius": "0px",
+    "pausePanelShadow": "0 18px 40px rgba(24, 15, 8, 0.55)",
     "pauseCardBackground": "#ead8b6",
     "pauseCardBorderColor": "#b89563",
     "pauseMutedTextColor": "#735538",
@@ -36,13 +59,12 @@
     "pauseSubtitleKey": "pause_subtitle"
   },
   "simulation": {
-    "dayDurationSeconds": 120,
+    "dayDurationSeconds": 480,
     "daysPerMonth": 7,
     "startingMoney": 120,
     "maxStamina": 100,
     "startingStamina": 100,
-    "monthlyQuotaBase": 150,
-    "monthlyQuotaGrowth": 100,
+    "enableMonthlyQuota": false,
     "staminaCosts": {
       "till": 6,
       "plant": 3,
@@ -102,8 +124,8 @@
           "type": "directional",
           "color": "#fff1d0",
           "intensity": 2.0,
-          "position": [16, 20, 12],
-          "target": [10, 0, 9],
+          "position": [34, 28, 30],
+          "target": [24, 0, 20],
           "castShadow": true
         }
       ],
@@ -114,10 +136,10 @@
         "followPlayer": true,
         "followSmoothing": 8,
         "bounds": {
-          "minX": 5.5,
-          "maxX": 16.5,
-          "minZ": 4.5,
-          "maxZ": 13.5
+          "minX": 17.0,
+          "maxX": 31.0,
+          "minZ": 15.0,
+          "maxZ": 29.0
         }
       }
     }
@@ -170,6 +192,10 @@
     "bgm_raid": {
       "kind": "bgm",
       "opus": "/assets/audio/bgm_raid.opus"
+    },
+    "bgm_title": {
+      "kind": "bgm",
+      "opus": "/assets/audio/bgm_title.opus"
     }
   }
 }
