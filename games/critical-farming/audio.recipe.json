@@ -1,0 +1,28 @@
+{
+  "sourceDir": "asset-src/music/cute & silly rpg music pack",
+  "outDir": "assets/audio",
+  "publicUrlPrefix": "/assets/audio",
+  "formats": ["opus"],
+  "bitrates": {
+    "opus": "96k"
+  },
+  "normalizeLufs": -16,
+  "truePeakDb": -1.5,
+  "tracks": [
+    {
+      "id": "bgm_farm",
+      "source": "regrowth wip.wav",
+      "kind": "bgm"
+    },
+    {
+      "id": "bgm_pause",
+      "source": "journey.wav",
+      "kind": "bgm"
+    },
+    {
+      "id": "bgm_raid",
+      "source": "boss battle.wav",
+      "kind": "bgm"
+    }
+  ]
+}

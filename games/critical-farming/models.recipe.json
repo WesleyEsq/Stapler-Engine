@@ -1,0 +1,43 @@
+{
+  "outDir": "assets/models",
+  "sources": {
+    "quaternius": "asset-src/3d models/Farm Buildings by Quaternius/OBJ",
+    "farm_kitchen": "asset-src/3d models/LowPolyFarmKitchenPack_v1.0/GLB",
+    "forest": "asset-src/3d models/northern-forest-low-poly-nature-pack-v1/GLB"
+  },
+  "models": [
+    { "id": "barn_small", "pack": "quaternius", "source": "SmallBarn.obj", "stripSpecularExtensions": true, "roughnessOverride": 0.85 },
+    { "id": "barn", "pack": "quaternius", "source": "Barn.obj", "stripSpecularExtensions": true, "roughnessOverride": 0.85 },
+    { "id": "silo", "pack": "quaternius", "source": "Silo.obj", "stripSpecularExtensions": true, "roughnessOverride": 0.85 },
+    { "id": "windmill", "pack": "quaternius", "source": "TowerWindmill.obj", "stripSpecularExtensions": true, "roughnessOverride": 0.85 },
+    { "id": "well", "pack": "quaternius", "source": "Well.obj", "stripSpecularExtensions": true, "roughnessOverride": 0.85 },
+    { "id": "chicken_coop", "pack": "quaternius", "source": "ChickenCoop.obj", "stripSpecularExtensions": true, "roughnessOverride": 0.85 },
+
+    { "id": "sell_box", "pack": "farm_kitchen", "source": "apple_crate.glb" },
+    { "id": "veg_bed", "pack": "farm_kitchen", "source": "veg_bed.glb" },
+    { "id": "garden_fence", "pack": "farm_kitchen", "source": "garden_fence.glb" },
+    { "id": "garden_gate", "pack": "farm_kitchen", "source": "garden_gate.glb" },
+    { "id": "scarecrow", "pack": "farm_kitchen", "source": "scarecrow.glb" },
+    { "id": "watering_can", "pack": "farm_kitchen", "source": "watering_can.glb" },
+    { "id": "wheelbarrow", "pack": "farm_kitchen", "source": "wheelbarrow.glb" },
+    { "id": "hay_bale", "pack": "farm_kitchen", "source": "hay_bale.glb" },
+    { "id": "rain_barrel", "pack": "farm_kitchen", "source": "rain_barrel.glb" },
+    { "id": "compost_bin", "pack": "farm_kitchen", "source": "compost_bin.glb" },
+    { "id": "tomato_plant", "pack": "farm_kitchen", "source": "tomato_plant.glb" },
+    { "id": "pumpkin_patch", "pack": "farm_kitchen", "source": "pumpkin_patch.glb" },
+    { "id": "corn_stalk", "pack": "farm_kitchen", "source": "corn_stalk.glb" },
+    { "id": "sunflower", "pack": "farm_kitchen", "source": "sunflower.glb" },
+
+    { "id": "tree_pine_01", "pack": "forest", "source": "Trees_Pine_01.glb" },
+    { "id": "tree_pine_02", "pack": "forest", "source": "Trees_Pine_02.glb" },
+    { "id": "tree_birch_01", "pack": "forest", "source": "Trees_Birch_01.glb" },
+    { "id": "tree_oak_01", "pack": "forest", "source": "Trees_Oak_1.glb" },
+    { "id": "tree_stump_01", "pack": "forest", "source": "Trees_BirchStump_01.glb" },
+    { "id": "bush_01", "pack": "forest", "source": "Bushes_01.glb" },
+    { "id": "bush_02", "pack": "forest", "source": "Bushes_02.glb" },
+    { "id": "rock_01", "pack": "forest", "source": "Rocks_01.glb" },
+    { "id": "rock_boulder_01", "pack": "forest", "source": "Rocks_Boulder_01.glb" },
+    { "id": "trail_signpost", "pack": "forest", "source": "Props_TrailSignPost_2way.glb" },
+    { "id": "log_pile", "pack": "forest", "source": "Props_LogPile.glb" }
+  ]
+}
