@@ -1,6 +1,6 @@
 # Fortress Meadow — Third-Party Asset Credits
 
-Both raw source packs (`asset-src/`) and converted third-party outputs (`public/assets/audio/`, `public/assets/models/`, `public/assets/tiles/meadow_tiles.png`, and third-party character sheets in `public/assets/sprites/`) are gitignored and **not** redistributed in this repository. Only original art, declarative game data, and local conversion recipes (`*.recipe.json`) are tracked in git. Any open-source license on this repository applies strictly to source code and original assets, not to third-party asset packs. Original author and license text files are preserved under [docs/credits/](./docs/credits/). Leaving them in this repo would count as redistribution.
+Both raw source packs (`asset-src/`) and converted third-party outputs (`public/assets/audio/`, `public/assets/models/`, `public/assets/ui/`, `public/assets/fonts/`, `public/assets/tiles/meadow_tiles.png`, and third-party character sheets in `public/assets/sprites/`) are gitignored and **not** redistributed in this repository. Only original art, declarative game data, and local conversion recipes (`*.recipe.json`) are tracked in git. Any open-source license on this repository applies strictly to source code and original assets, not to third-party asset packs. Original author and license text files are preserved under [docs/credits/](./docs/credits/). Leaving them in this repo would count as redistribution.
 
 ## 3D Models
 
@@ -19,3 +19,7 @@ Both raw source packs (`asset-src/`) and converted third-party outputs (`public/
 ## Textures
 
 + **slurpcanon** — Cartoon Texture Pack (ground grass, wildflower, dirt, and stone surface textures; personal & commercial game use with edits allowed, no redistribution, no AI training, no NFTs).
+
+## UI & Pixel Fonts
+
++ **Cup Nooble** — Sprout Lands UI Pack - Premium pack (9-slice parchment panels, wooden/green pixel buttons, gold coin icon, radial stamina gauge, pixel mouse cursor, and pixel bitmap `.ttf` fonts; commercial & non-commercial game use with edits allowed, credit required, no AI training, no NFTs, no standalone pack redistribution — see [sprout-lands-ui-LICENSE.txt](./docs/credits/sprout-lands-ui-LICENSE.txt)).

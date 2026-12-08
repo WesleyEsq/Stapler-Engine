@@ -28,7 +28,8 @@
     "cg:compose": "python3 tools/cg/cg_compose.py",
     "audio:convert": "python3 tools/audio/audio_convert.py",
     "models:convert": "python3 tools/models/model_convert.py",
-    "sprites:prep": "python3 tools/sprites/sprite_prep.py"
+    "sprites:prep": "python3 tools/sprites/sprite_prep.py",
+    "ui:prep": "python3 tools/ui/ui_prep.py"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

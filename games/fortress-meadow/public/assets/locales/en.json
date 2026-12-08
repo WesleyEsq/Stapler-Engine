@@ -16,6 +16,7 @@
     "credit_tiny_rpg_characters": "Tiny RPG Character Asset Pack v1.03",
     "credit_cute_silly_music": "Cute & Silly RPG Music Pack",
     "credit_cartoon_textures": "Cartoon Texture Pack",
+    "credit_sprout_lands_ui": "Sprout Lands UI Pack - Premium",
     "pause_title": "Paused",
     "pause_subtitle": "Fortress Meadow",
     "pause_resume": "Resume",
@@ -64,6 +65,7 @@
     "tool_seed": "Seeds",
     "tool_water": "Water",
     "tool_harvest": "Harvest",
+    "tool_zone": "Zone",
     "crop_onion": "Onion",
     "seed_onion": "Onion Seed",
     "market_title": "Meadow Market Board",
@@ -93,7 +95,11 @@
     "toast_not_enough_gold": "Not enough gold!",
     "toast_deposited_sellbox": "Placed in Sell Box",
     "toast_low_stamina": "Not enough stamina! Sleep at the Barn.",
-    "toast_no_seeds": "Out of Onion Seeds! Buy more in Market [M]."
+    "toast_no_seeds": "Out of Onion Seeds! Buy more in Market [M].",
+    "toast_zone_hint": "Zone Mode: Left-drag to add farmland · Right-drag to remove",
+    "toast_zoned_add": "Zoned farmland",
+    "toast_zoned_remove": "Removed farmland",
+    "toast_zone_has_crop": "Harvest crops before removing a farm plot."
   },
   "environments": {
     "env_farm_meadow": "Fortress Meadow"

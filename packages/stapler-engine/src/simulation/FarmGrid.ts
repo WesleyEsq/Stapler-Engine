@@ -29,15 +29,23 @@ export function plotKey(col: number, row: number): string {
   return `${col},${row}`;
 }
 
+export interface ZoneRectResult {
+  changed: number;
+  skippedCrops: number;
+  capped: boolean;
+}
+
 /**
- * Pure grid state for farmable tiles: tilling, planting, watering, harvesting,
- * and overnight crop growth on watered plots.
+ * Pure grid state for farmable tiles: dynamic land zoning, tilling, planting,
+ * watering, harvesting, clearable weeds, and overnight crop growth.
  */
 export class FarmGrid {
   private readonly crops: Record<string, CropDefinition>;
   private readonly farmableKeys = new Set<string>();
+  private readonly zoneableKeys = new Set<string>();
   private readonly plots = new Map<string, FarmPlotState>();
   private readonly weeds = new Map<string, WeedTileState>();
+  private plotsInitialized = false;
   private weedsInitialized = false;
   private width = 0;
   private height = 0;
@@ -64,11 +72,21 @@ export class FarmGrid {
 
   /**
    * Binds a map's `farmable` tile mask while preserving existing plot states
-   * when reloading or re-entering the same farm layout.
+   * when reloading or re-entering the same farm layout. When `preserveDynamicZones`
+   * is true and zones were already initialized (e.g. from a save or gameplay),
+   * existing designated plots are preserved instead of overwritten.
    */
-  bindLayout(width: number, height: number, farmableTiles: Uint8Array): void {
+  bindLayout(
+    width: number,
+    height: number,
+    farmableTiles: Uint8Array,
+    preserveDynamicZones = false,
+  ): void {
     this.width = width;
     this.height = height;
+    if (preserveDynamicZones && this.plotsInitialized) {
+      return;
+    }
     this.farmableKeys.clear();
 
     for (let row = 0; row < height; row += 1) {
@@ -89,6 +107,102 @@ export class FarmGrid {
         }
       }
     }
+    this.plotsInitialized = true;
+  }
+
+  /** Binds the mask of tiles eligible to be zoned as arable farmland. */
+  bindZoneableMask(width: number, height: number, zoneableTiles: Uint8Array): void {
+    this.width = width;
+    this.height = height;
+    this.zoneableKeys.clear();
+    for (let row = 0; row < height; row += 1) {
+      for (let col = 0; col < width; col += 1) {
+        if ((zoneableTiles[row * width + col] ?? 0) !== 0) {
+          this.zoneableKeys.add(plotKey(col, row));
+        }
+      }
+    }
+  }
+
+  isZoneable(col: number, row: number): boolean {
+    if (!Number.isInteger(col) || !Number.isInteger(row)) return false;
+    return this.zoneableKeys.has(plotKey(col, row));
+  }
+
+  getZonedCount(): number {
+    return this.farmableKeys.size;
+  }
+
+  designatePlot(col: number, row: number, maxPlots?: number): boolean {
+    if (!this.isZoneable(col, row)) return false;
+    const key = plotKey(col, row);
+    if (this.farmableKeys.has(key)) return false;
+    if (maxPlots !== undefined && this.farmableKeys.size >= maxPlots) return false;
+    this.farmableKeys.add(key);
+    this.plots.set(key, {
+      col,
+      row,
+      soil: 'untilled',
+      watered: false,
+      cropId: null,
+      growthDays: 0,
+    });
+    this.plotsInitialized = true;
+    return true;
+  }
+
+  undesignatePlot(col: number, row: number): 'removed' | 'has_crop' | 'noop' {
+    const key = plotKey(col, row);
+    if (!this.farmableKeys.has(key)) return 'noop';
+    const plot = this.plots.get(key);
+    if (plot?.cropId) return 'has_crop';
+    this.farmableKeys.delete(key);
+    this.plots.delete(key);
+    this.plotsInitialized = true;
+    return 'removed';
+  }
+
+  applyZoneRect(
+    col0: number,
+    row0: number,
+    col1: number,
+    row1: number,
+    mode: 'add' | 'remove',
+    maxPlots?: number,
+  ): ZoneRectResult {
+    const minC = Math.min(Math.floor(col0), Math.floor(col1));
+    const maxC = Math.max(Math.floor(col0), Math.floor(col1));
+    const minR = Math.min(Math.floor(row0), Math.floor(row1));
+    const maxR = Math.max(Math.floor(row0), Math.floor(row1));
+
+    let changed = 0;
+    let skippedCrops = 0;
+    let capped = false;
+
+    for (let r = minR; r <= maxR; r += 1) {
+      for (let c = minC; c <= maxC; c += 1) {
+        if (mode === 'add') {
+          if (maxPlots !== undefined && this.farmableKeys.size >= maxPlots) {
+            if (this.isZoneable(c, r) && !this.farmableKeys.has(plotKey(c, r))) {
+              capped = true;
+            }
+            continue;
+          }
+          if (this.designatePlot(c, r, maxPlots)) {
+            changed += 1;
+          }
+        } else {
+          const res = this.undesignatePlot(c, r);
+          if (res === 'removed') {
+            changed += 1;
+          } else if (res === 'has_crop') {
+            skippedCrops += 1;
+          }
+        }
+      }
+    }
+
+    return { changed, skippedCrops, capped };
   }
 
   isFarmable(col: number, row: number): boolean {
@@ -177,7 +291,7 @@ export class FarmGrid {
     col: number,
     row: number,
     hasSeeds: boolean,
-  ): Exclude<FarmToolKind, 'smart'> | null {
+  ): Exclude<FarmToolKind, 'smart' | 'zone'> | null {
     const plot = this.getPlot(col, row);
     if (!plot) return null;
     if (plot.soil === 'untilled') return 'hoe';
@@ -248,19 +362,25 @@ export class FarmGrid {
     return grownCount;
   }
 
-  clear(): void {
-    for (const plot of this.plots.values()) {
-      plot.soil = 'untilled';
-      plot.watered = false;
-      plot.cropId = null;
-      plot.growthDays = 0;
+  clear(clearZonedKeys = false): void {
+    if (clearZonedKeys) {
+      this.farmableKeys.clear();
+      this.plots.clear();
+      this.plotsInitialized = false;
+    } else {
+      for (const plot of this.plots.values()) {
+        plot.soil = 'untilled';
+        plot.watered = false;
+        plot.cropId = null;
+        plot.growthDays = 0;
+      }
     }
     this.weeds.clear();
     this.weedsInitialized = false;
   }
 
   toSnapshot(): FarmPlotState[] {
-    return Array.from(this.plots.values()).map((p) => ({ ...p }));
+    return this.getAllPlots();
   }
 
   toWeedSnapshot(): WeedTileState[] {
@@ -270,10 +390,14 @@ export class FarmGrid {
   loadSnapshot(
     savedPlots: readonly FarmPlotState[],
     savedWeeds?: readonly WeedTileState[],
+    restoreDynamicZones = false,
   ): void {
-    this.clear();
+    this.clear(restoreDynamicZones);
     for (const p of savedPlots) {
       const key = plotKey(p.col, p.row);
+      if (restoreDynamicZones) {
+        this.farmableKeys.add(key);
+      }
       this.plots.set(key, {
         col: p.col,
         row: p.row,
@@ -282,6 +406,9 @@ export class FarmGrid {
         cropId: p.cropId && this.crops[p.cropId] ? p.cropId : null,
         growthDays: Math.max(0, Math.floor(p.growthDays)),
       });
+    }
+    if (restoreDynamicZones) {
+      this.plotsInitialized = true;
     }
     if (savedWeeds !== undefined) {
       this.weeds.clear();

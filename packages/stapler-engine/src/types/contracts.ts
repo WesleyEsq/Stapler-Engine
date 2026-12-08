@@ -331,7 +331,16 @@ export interface LocaleBundle {
   lines: Record<string, string>;
 }
 
-export type FarmToolKind = 'smart' | 'hoe' | 'seed' | 'water' | 'harvest';
+export type FarmToolKind = 'smart' | 'hoe' | 'seed' | 'water' | 'harvest' | 'zone';
+
+export interface FarmZoningConfig {
+  /** Enables player-driven click-and-drag arable land zoning on the meadow grid. */
+  enabled: boolean;
+  /** Floor tile GIDs eligible to be zoned as arable farmland (e.g. grass GIDs). */
+  allowedFloorGids: number[];
+  /** Optional upper limit on simultaneously zoned plots. */
+  maxZonedTiles?: number;
+}
 
 export type CropStageKind = 'empty' | 'seed' | 'sprout' | 'growing' | 'mature';
 
@@ -373,6 +382,8 @@ export interface SimulationConfig {
   };
   /** Optional sprite ID from `manifest.sprites` rendered as standing cutout weeds/clutter. */
   weedSpriteId?: string;
+  /** Optional player-driven arable land zoning rules. */
+  zoning?: FarmZoningConfig;
   startingInventory: Record<string, number>;
   crops: Record<string, CropDefinition>;
   defaultCropId?: string;
@@ -541,12 +552,75 @@ export interface UiBoxVariantConfig {
   hintColor?: string;
 }
 
+export interface UiFontFaceConfig {
+  /** CSS font-family name registered via `@font-face` (e.g. `'SproutPixelBody'`). */
+  family: string;
+  /** Public URL to a `.ttf`, `.otf`, `.woff`, or `.woff2` font file. */
+  url: string;
+  weight?: string;
+}
+
+export interface UiNineSliceSpec {
+  /** Public URL to the 9-slice sprite PNG. */
+  url: string;
+  /** Slice margin in source PNG pixels: uniform number or `[top, right, bottom, left]`. */
+  slice: number | [number, number, number, number];
+  /** Integer display scale for CSS `border-image-width` (default `3`). */
+  scale?: number;
+}
+
+export interface UiStaminaGaugeSpec {
+  /** Public URL to a horizontal sprite strip ordered from empty (frame 0) to full (`frames - 1`). */
+  url: string;
+  frames: number;
+  frameWidth: number;
+  frameHeight: number;
+  /** Rendered pixel size in the HUD (default `32`). */
+  displaySize?: number;
+}
+
+export interface UiCursorSpec {
+  /** Public URL to a custom mouse cursor PNG (recommended `<= 32x32`). */
+  url: string;
+  /** Cursor hotspot `[x, y]` in pixels (default `[0, 0]`). */
+  hotspot?: [number, number];
+}
+
+export interface UiSpritesConfig {
+  /** 9-slice sprite for primary panels (Pause Menu, Title Panel, HUD Status, Hotbar, Modals). */
+  panel?: UiNineSliceSpec;
+  /** 9-slice sprite for recessed cards and list rows. */
+  card?: UiNineSliceSpec;
+  /** 9-slice sprite for standard interactive buttons (unpressed). */
+  button?: UiNineSliceSpec;
+  /** 9-slice sprite for pressed interactive buttons (`:active`). */
+  buttonPressed?: UiNineSliceSpec;
+  /** 9-slice sprite for primary / active CTA buttons. */
+  buttonPrimary?: UiNineSliceSpec;
+  /** 9-slice sprite for toolbar icon slots (unselected). */
+  slot?: UiNineSliceSpec;
+  /** 9-slice sprite for active/selected toolbar icon slots. */
+  slotActive?: UiNineSliceSpec;
+  /** 9-slice sprite for dialogue boxes, interaction prompts, and HUD toasts. */
+  dialogueBox?: UiNineSliceSpec;
+  /** Optional crisp pixel icon shown beside currency amounts in Simulation HUD. */
+  coinIconUrl?: string;
+  /** Optional horizontal sprite strip for radial/stepped stamina indicator in Simulation HUD. */
+  staminaGauge?: UiStaminaGaugeSpec;
+  /** Optional custom pixel-art cursor for canvas and UI overlay. */
+  cursor?: UiCursorSpec;
+}
+
 export interface UiThemeConfig {
   /** @deprecated Use declarative UiThemeConfig tokens and boxVariants instead for portability. */
   customCssClass?: string;
+  /** Optional declarative `@font-face` declarations loaded automatically by `UIOverlay`. */
+  fontFaces?: UiFontFaceConfig[];
   fontFamily?: string;
   titleFontFamily?: string;
   speakerFontFamily?: string;
+  /** Optional declarative 9-slice frames, HUD sprites, and custom cursor. */
+  sprites?: UiSpritesConfig;
   /** Multiplier applied on top of responsive zoom-friendly dialogue text sizing (default 1.0). */
   dialogueTextScale?: number;
   dialogueMaxWidth?: string;

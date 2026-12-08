@@ -96,6 +96,13 @@ export class EngineApp {
   private bgmBeforePause: string | null = null;
   private lastNearestTarget: InteractableTarget | null = null;
   private pendingAsyncAction = false;
+  private zoneDrag: {
+    startCol: number;
+    startRow: number;
+    endCol: number;
+    endRow: number;
+    mode: 'add' | 'remove';
+  } | null = null;
 
   private rafId: number | null = null;
   private lastTime = 0;
@@ -258,8 +265,7 @@ export class EngineApp {
       simulationCallbacks: this.simulation
         ? {
             onSelectTool: (tool) => {
-              this.simulation?.setActiveTool(tool);
-              this.syncSimulationHud();
+              this.selectSimulationTool(tool);
             },
             onSelectCrop: (cropId) => {
               this.simulation?.setActiveCropId(cropId);
@@ -305,7 +311,19 @@ export class EngineApp {
             },
             onNewRun: () => {
               if (!this.simulation) return;
+              this.zoneDrag = null;
               this.simulation.reset();
+              const active = this.sceneManager?.getActive();
+              if (active) {
+                const parsed = active.builtMap.parsed;
+                if (parsed.farmableTiles) {
+                  this.simulation.bindFarmableGrid(parsed.width, parsed.height, parsed.farmableTiles);
+                }
+                if (parsed.initialWeeds) {
+                  this.simulation.bindInitialWeeds(parsed.width, parsed.height, parsed.initialWeeds);
+                }
+              }
+              this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
               this.farmGridRenderer?.sync(this.simulation.grid);
               this.syncSimulationHud();
               this.refreshSimulationMoverLock();
@@ -384,6 +402,9 @@ export class EngineApp {
         this.refreshInteractPrompt();
       },
       onFloorHover: (tile) => this.handleFloorHover(tile),
+      onFloorPointerDown: (tile, button, playerPos) =>
+        this.handleFloorPointerDown(tile, button, playerPos),
+      onFloorPointerUp: (tile, button) => this.handleFloorPointerUp(tile, button),
       onFloorClick: (tile, playerPos) => this.handleFloorClick(tile, playerPos),
       onSpaceFallback: (playerPos, facingVec) => this.handleSpaceFallback(playerPos, facingVec),
       onTriggerFired: (evt, sourceNpcId) => this.handleTriggerFired(evt, sourceNpcId),
@@ -954,6 +975,12 @@ export class EngineApp {
         }
         return;
       }
+      if (mode === 'EXPLORE' && this.simulation?.getActiveTool() === 'zone') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.selectSimulationTool('smart');
+        return;
+      }
       if (mode === 'EXPLORE' || mode === 'DIALOGUE') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -969,17 +996,17 @@ export class EngineApp {
     }
 
     if (mode === 'EXPLORE' && this.simulation && this.ui?.simulationHud && !e.repeat) {
-      const toolByKey: Record<string, 'smart' | 'hoe' | 'seed' | 'water' | 'harvest'> = {
+      const toolByKey: Record<string, 'smart' | 'hoe' | 'seed' | 'water' | 'harvest' | 'zone'> = {
         Digit1: 'smart',
         Digit2: 'hoe',
         Digit3: 'seed',
         Digit4: 'water',
         Digit5: 'harvest',
+        ...(this.simulation.isZoningEnabled() ? { Digit6: 'zone', KeyZ: 'zone' } : {}),
       };
       const selectedTool = toolByKey[e.code];
       if (selectedTool) {
-        this.simulation.setActiveTool(selectedTool);
-        this.syncSimulationHud();
+        this.selectSimulationTool(selectedTool);
         return;
       }
       if (e.code === 'KeyI' && this.ui.simulationHud.getActiveModal() !== 'settlement') {
@@ -1012,11 +1039,26 @@ export class EngineApp {
     active: import('./SceneManager').ActiveSceneRuntime,
   ): Promise<void> {
     if (!this.simulation) return;
-    const { parsed } = active.builtMap;
-    if (!parsed.farmableTiles && !parsed.initialWeeds) return;
+    const { parsed, navGrid } = active.builtMap;
+    const zoningCfg = this.simulation.config.zoning;
+    if (!parsed.farmableTiles && !parsed.initialWeeds && !zoningCfg?.enabled) return;
 
     if (parsed.farmableTiles) {
       this.simulation.bindFarmableGrid(parsed.width, parsed.height, parsed.farmableTiles);
+    }
+    if (zoningCfg?.enabled) {
+      const allowedSet = new Set(zoningCfg.allowedFloorGids);
+      const mask = new Uint8Array(parsed.width * parsed.height);
+      for (let row = 0; row < parsed.height; row += 1) {
+        for (let col = 0; col < parsed.width; col += 1) {
+          const i = row * parsed.width + col;
+          const gid = parsed.floorGids[i] ?? 0;
+          if (!allowedSet.has(gid)) continue;
+          if (navGrid.isBlockedAt(col + 0.5, row + 0.5, 0.35, { ignoreCircles: true })) continue;
+          mask[i] = 1;
+        }
+      }
+      this.simulation.bindZoneableMask(parsed.width, parsed.height, mask);
     }
     if (parsed.initialWeeds) {
       this.simulation.bindInitialWeeds(parsed.width, parsed.height, parsed.initialWeeds);
@@ -1033,10 +1075,55 @@ export class EngineApp {
     active.sceneRoot.add(this.farmGridRenderer.group);
   }
 
+  private selectSimulationTool(tool: import('../types/contracts').FarmToolKind): void {
+    if (!this.simulation) return;
+    this.simulation.setActiveTool(tool);
+    if (tool !== 'zone') {
+      this.zoneDrag = null;
+      this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
+    } else {
+      this.farmGridRenderer?.setHoveredTile(null, null);
+      this.ui?.simulationHud?.showToast(
+        this.i18n.getUi(
+          'toast_zone_hint',
+          'Zone Mode: Left-drag to add farmland · Right-drag to remove',
+        ),
+      );
+    }
+    this.syncSimulationHud();
+  }
+
   private handleFloorHover(
     tile: { col: number; row: number; x: number; z: number } | null,
   ): void {
     if (!this.simulation || !this.farmGridRenderer) return;
+    if (this.simulation.getActiveTool() === 'zone' && this.simulation.isZoningEnabled()) {
+      this.farmGridRenderer.setHoveredTile(null, null);
+      if (this.zoneDrag && tile) {
+        this.zoneDrag.endCol = tile.col;
+        this.zoneDrag.endRow = tile.row;
+        this.farmGridRenderer.setZonePreview(
+          {
+            col0: this.zoneDrag.startCol,
+            row0: this.zoneDrag.startRow,
+            col1: this.zoneDrag.endCol,
+            row1: this.zoneDrag.endRow,
+          },
+          this.zoneDrag.mode,
+          this.simulation.grid,
+        );
+      } else if (tile) {
+        this.farmGridRenderer.setZonePreview(
+          { col0: tile.col, row0: tile.row, col1: tile.col, row1: tile.row },
+          'add',
+          this.simulation.grid,
+        );
+      } else {
+        this.farmGridRenderer.setZonePreview(null, 'add', this.simulation.grid);
+      }
+      return;
+    }
+
     if (
       tile &&
       (this.simulation.grid.isFarmable(tile.col, tile.row) ||
@@ -1045,6 +1132,73 @@ export class EngineApp {
       this.farmGridRenderer.setHoveredTile(tile.col, tile.row);
     } else {
       this.farmGridRenderer.setHoveredTile(null, null);
+    }
+  }
+
+  private handleFloorPointerDown(
+    tile: { col: number; row: number; x: number; z: number },
+    button: number,
+    _playerPos: Vec2,
+  ): boolean {
+    if (!this.simulation || !this.simulation.isZoningEnabled()) return false;
+    if (this.simulation.getActiveTool() !== 'zone') return false;
+    if (button !== 0 && button !== 2) return false;
+
+    const mode: 'add' | 'remove' = button === 2 ? 'remove' : 'add';
+    this.zoneDrag = {
+      startCol: tile.col,
+      startRow: tile.row,
+      endCol: tile.col,
+      endRow: tile.row,
+      mode,
+    };
+    this.farmGridRenderer?.setZonePreview(
+      { col0: tile.col, row0: tile.row, col1: tile.col, row1: tile.row },
+      mode,
+      this.simulation.grid,
+    );
+    return true;
+  }
+
+  private handleFloorPointerUp(
+    tile: { col: number; row: number; x: number; z: number } | null,
+    _button: number,
+  ): void {
+    if (!this.zoneDrag || !this.simulation) return;
+    const drag = this.zoneDrag;
+    this.zoneDrag = null;
+    const endCol = tile ? tile.col : drag.endCol;
+    const endRow = tile ? tile.row : drag.endRow;
+
+    const res = this.simulation.applyZoneRect(
+      drag.startCol,
+      drag.startRow,
+      endCol,
+      endRow,
+      drag.mode,
+    );
+    this.farmGridRenderer?.sync(this.simulation.grid);
+    if (tile && this.simulation.getActiveTool() === 'zone') {
+      this.farmGridRenderer?.setZonePreview(
+        { col0: tile.col, row0: tile.row, col1: tile.col, row1: tile.row },
+        'add',
+        this.simulation.grid,
+      );
+    } else {
+      this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
+    }
+    this.syncSimulationHud();
+
+    if (res.changed > 0) {
+      const msg =
+        drag.mode === 'add'
+          ? `${this.i18n.getUi('toast_zoned_add', 'Zoned farmland')}: +${res.changed}`
+          : `${this.i18n.getUi('toast_zoned_remove', 'Removed farmland')}: -${res.changed}`;
+      this.ui?.simulationHud?.showToast(msg);
+    } else if (drag.mode === 'remove' && res.skippedCrops > 0) {
+      this.ui?.simulationHud?.showToast(
+        this.i18n.getUi('toast_zone_has_crop', 'Harvest crops before removing a farm plot.'),
+      );
     }
   }
 
@@ -1188,6 +1342,8 @@ export class EngineApp {
       maxStamina: this.simulation.getMaxStamina(),
       activeTool: this.simulation.getActiveTool(),
       activeCropId: this.simulation.getActiveCropId(),
+      zoningEnabled: this.simulation.isZoningEnabled(),
+      zonedPlotCount: this.simulation.grid.getZonedCount(),
       crops: this.simulation.config.crops,
       inventory: this.simulation.getInventoryMap(),
       sellBox: this.simulation.getSellBoxMap(),

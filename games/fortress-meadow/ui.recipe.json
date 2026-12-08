@@ -1,0 +1,109 @@
+{
+  "sourceDir": "asset-src/UI/Sprout Lands - UI Pack - Premium pack",
+  "assets": [
+    {
+      "id": "panel_parchment",
+      "mode": "crop",
+      "source": "UI Sprites/Other UI sprites/Setting menu.png",
+      "crop": [139, 12, 245, 134],
+      "out": "public/assets/ui/panel_parchment.png",
+      "publicUrl": "/assets/ui/panel_parchment.png"
+    },
+    {
+      "id": "card_parchment",
+      "mode": "crop",
+      "source": "UI Sprites/Other UI sprites/Setting menu.png",
+      "crop": [139, 12, 245, 134],
+      "paletteMap": {
+        "#dcb98a": "#ecd6b0",
+        "#e8cfa6": "#f5e7c9",
+        "#aa7959": "#b88a62",
+        "#90625d": "#9c6f52"
+      },
+      "out": "public/assets/ui/card_parchment.png",
+      "publicUrl": "/assets/ui/card_parchment.png"
+    },
+    {
+      "id": "btn_wood",
+      "mode": "crop",
+      "source": "UI Sprites/buttons/square/Square Buttons 26x26.png",
+      "crop": [11, 59, 37, 87],
+      "out": "public/assets/ui/btn_wood.png",
+      "publicUrl": "/assets/ui/btn_wood.png"
+    },
+    {
+      "id": "btn_wood_pressed",
+      "mode": "crop",
+      "source": "UI Sprites/Other UI sprites/UI Big Play Button.png",
+      "crop": [99, 4, 189, 29],
+      "out": "public/assets/ui/btn_wood_pressed.png",
+      "publicUrl": "/assets/ui/btn_wood_pressed.png"
+    },
+    {
+      "id": "btn_green",
+      "mode": "crop",
+      "source": "UI Sprites/buttons/square/Square Buttons 26x26.png",
+      "crop": [11, 59, 37, 87],
+      "paletteMap": {
+        "#f3e5c2": "#a6cf6b",
+        "#e8cfa6": "#689b3e",
+        "#c49a6c": "#4c782a",
+        "#aa7959": "#3b6120",
+        "#90625d": "#2b4a17"
+      },
+      "out": "public/assets/ui/btn_green.png",
+      "publicUrl": "/assets/ui/btn_green.png"
+    },
+    {
+      "id": "dialogue_box",
+      "mode": "crop",
+      "source": "UI Sprites/Other UI sprites/Setting menu.png",
+      "crop": [139, 12, 245, 134],
+      "paletteMap": {
+        "#dcb98a": "#f2e1be",
+        "#e8cfa6": "#fbf1d8",
+        "#aa7959": "#99694b",
+        "#90625d": "#784c3d"
+      },
+      "out": "public/assets/ui/dialogue_box.png",
+      "publicUrl": "/assets/ui/dialogue_box.png"
+    },
+    {
+      "id": "coin_icon",
+      "mode": "crop",
+      "source": "UI Sprites/Icons/special icons/coins.png",
+      "crop": [5, 20, 27, 45],
+      "out": "public/assets/ui/coin.png",
+      "publicUrl": "/assets/ui/coin.png"
+    },
+    {
+      "id": "stamina_circle",
+      "mode": "copy",
+      "source": "UI Sprites/Other UI sprites/Stamina circle with black outline sprite sheet .png",
+      "out": "public/assets/ui/stamina_circle.png",
+      "publicUrl": "/assets/ui/stamina_circle.png"
+    },
+    {
+      "id": "cursor_arrow",
+      "mode": "crop",
+      "source": "UI Sprites/Mouse sprites/Arrow Mouse icon 1.png",
+      "scale": 2,
+      "out": "public/assets/ui/cursor_arrow.png",
+      "publicUrl": "/assets/ui/cursor_arrow.png"
+    },
+    {
+      "id": "font_body",
+      "mode": "copy",
+      "source": "fonts/Font files TTF/pixelFont-7-8x14-sproutLands.ttf",
+      "out": "public/assets/fonts/sprout_body.ttf",
+      "publicUrl": "/assets/fonts/sprout_body.ttf"
+    },
+    {
+      "id": "font_title",
+      "mode": "copy",
+      "source": "fonts/Font files TTF/pixelFont-4-7x7-sproutLands.ttf",
+      "out": "public/assets/fonts/sprout_title.ttf",
+      "publicUrl": "/assets/fonts/sprout_title.ttf"
+    }
+  ]
+}

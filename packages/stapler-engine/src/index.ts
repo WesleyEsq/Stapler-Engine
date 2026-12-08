@@ -104,7 +104,7 @@ export { SimulationHudView } from './ui/SimulationHudView';
 export type { SimulationHudCallbacks, SimulationHudViewOptions } from './ui/SimulationHudView';
 
 export { FarmGrid, plotKey } from './simulation/FarmGrid';
-export type { FarmPlotMutationReason, FarmPlotMutationResult } from './simulation/FarmGrid';
+export type { FarmPlotMutationReason, FarmPlotMutationResult, ZoneRectResult } from './simulation/FarmGrid';
 export { MarketBoard } from './simulation/MarketBoard';
 export { FarmSimulation } from './simulation/FarmSimulation';
 export type { PlotActionReason, PlotActionResult, PurchaseResult } from './simulation/FarmSimulation';

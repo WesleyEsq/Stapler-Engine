@@ -239,4 +239,76 @@ describe('FarmSimulation', () => {
     expect(restored.grid.getWeedCount()).toBe(0);
     expect(restored.getWeedsCleared()).toBe(2);
   });
+
+  it('supports dynamic farm land zoning add/remove, crop protection, maxZonedTiles cap, and save/load roundtrip', () => {
+    const sim = new FarmSimulation(
+      createTestSimConfig({
+        enableMonthlyQuota: false,
+        zoning: { enabled: true, allowedFloorGids: [1], maxZonedTiles: 4 },
+      }),
+    );
+    expect(sim.isZoningEnabled()).toBe(true);
+
+    // Starter layout: single tile at (0,0)
+    const starterMask = new Uint8Array(4 * 4);
+    starterMask[0 * 4 + 0] = 1;
+    // Zoneable mask: row 0 cols 0..3 and row 1 cols 0..1; (3,3) is NOT zoneable (e.g. road/obstacle)
+    const zoneableMask = new Uint8Array(4 * 4);
+    zoneableMask[0 * 4 + 0] = 1;
+    zoneableMask[0 * 4 + 1] = 1;
+    zoneableMask[0 * 4 + 2] = 1;
+    zoneableMask[0 * 4 + 3] = 1;
+    zoneableMask[1 * 4 + 0] = 1;
+    zoneableMask[1 * 4 + 1] = 1;
+
+    sim.bindFarmableGrid(4, 4, starterMask);
+    sim.bindZoneableMask(4, 4, zoneableMask);
+    expect(sim.grid.getZonedCount()).toBe(1);
+
+    // Drag-add across non-zoneable (3,3) -> 0 changed
+    const blockedRes = sim.applyZoneRect(3, 3, 3, 3, 'add');
+    expect(blockedRes.changed).toBe(0);
+    expect(sim.grid.isFarmable(3, 3)).toBe(false);
+
+    // Drag-add (0,0)..(3,1) -> starter (0,0) already zoned; maxZonedTiles=4 allows 3 more -> capped
+    const addRes = sim.applyZoneRect(0, 0, 3, 1, 'add');
+    expect(addRes.changed).toBe(3);
+    expect(addRes.capped).toBe(true);
+    expect(sim.grid.getZonedCount()).toBe(4);
+    expect(sim.grid.isFarmable(1, 0)).toBe(true);
+    expect(sim.grid.isFarmable(2, 0)).toBe(true);
+    expect(sim.grid.isFarmable(3, 0)).toBe(true);
+
+    // Till & plant on (1,0), leave (0,0) and (2,0) empty
+    expect(sim.performPlotAction(1, 0, 'hoe').ok).toBe(true);
+    expect(sim.performPlotAction(1, 0, 'seed').ok).toBe(true);
+    expect(sim.performPlotAction(2, 0, 'hoe').ok).toBe(true);
+
+    // Right-drag remove across (0,0)..(2,0): removes starter (0,0) & tilled empty (2,0), skips planted (1,0)
+    const removeRes = sim.applyZoneRect(0, 0, 2, 0, 'remove');
+    expect(removeRes.changed).toBe(2);
+    expect(removeRes.skippedCrops).toBe(1);
+    expect(sim.grid.isFarmable(0, 0)).toBe(false);
+    expect(sim.grid.isFarmable(1, 0)).toBe(true);
+    expect(sim.grid.isFarmable(2, 0)).toBe(false);
+    expect(sim.grid.isFarmable(3, 0)).toBe(true);
+    expect(sim.grid.getZonedCount()).toBe(2);
+
+    // Save & reload preserves custom zones and does NOT re-add removed starter (0,0)
+    const snap = sim.toSnapshot();
+    const restored = new FarmSimulation(
+      createTestSimConfig({
+        enableMonthlyQuota: false,
+        zoning: { enabled: true, allowedFloorGids: [1], maxZonedTiles: 4 },
+      }),
+    );
+    restored.loadSnapshot(snap);
+    restored.bindFarmableGrid(4, 4, starterMask);
+    restored.bindZoneableMask(4, 4, zoneableMask);
+    expect(restored.grid.getZonedCount()).toBe(2);
+    expect(restored.grid.isFarmable(0, 0)).toBe(false);
+    expect(restored.grid.isFarmable(1, 0)).toBe(true);
+    expect(restored.grid.getPlot(1, 0)?.cropId).toBe('onion');
+    expect(restored.grid.isFarmable(3, 0)).toBe(true);
+  });
 });

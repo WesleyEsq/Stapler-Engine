@@ -5,6 +5,7 @@ import type {
   FarmToolKind,
   MarketPriceEntry,
   SimHudLayout,
+  UiSpritesConfig,
 } from '../types/contracts';
 
 export type SimModalKind = 'inventory' | 'market' | 'sell_box' | 'settlement' | null;
@@ -32,6 +33,8 @@ export interface SimulationHudSnapshot {
   totalSoldCount: number;
   runStatus: 'playing' | 'auction_lost';
   clockPaused: boolean;
+  zoningEnabled: boolean;
+  zonedPlotCount: number;
 }
 
 export interface SimulationHudCallbacks {
@@ -50,6 +53,7 @@ export interface SimulationHudViewOptions {
   parent: HTMLElement;
   i18n: I18nStore;
   layout?: SimHudLayout;
+  sprites?: UiSpritesConfig;
   callbacks: SimulationHudCallbacks;
 }
 
@@ -105,6 +109,22 @@ const PIXEL_ICONS: Record<string, string> = {
     '<rect x="7" y="9" width="2" height="2" fill="#a0693b"/>' +
     '<rect x="5" y="11" width="2" height="2" fill="#8c5830"/>' +
     '<rect x="3" y="13" width="2" height="2" fill="#6f4322"/>' +
+    '</svg>',
+  zone:
+    '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
+    '<rect x="2" y="2" width="12" height="12" fill="#4f8a3c"/>' +
+    '<rect x="3" y="3" width="4" height="4" fill="#a9e34b"/>' +
+    '<rect x="9" y="3" width="4" height="4" fill="#8ce99a"/>' +
+    '<rect x="3" y="9" width="4" height="4" fill="#8ce99a"/>' +
+    '<rect x="9" y="9" width="4" height="4" fill="#a9e34b"/>' +
+    '<rect x="1" y="1" width="3" height="1" fill="#fff3b0"/>' +
+    '<rect x="1" y="1" width="1" height="3" fill="#fff3b0"/>' +
+    '<rect x="12" y="1" width="3" height="1" fill="#fff3b0"/>' +
+    '<rect x="14" y="1" width="1" height="3" fill="#fff3b0"/>' +
+    '<rect x="1" y="14" width="3" height="1" fill="#fff3b0"/>' +
+    '<rect x="1" y="12" width="1" height="3" fill="#fff3b0"/>' +
+    '<rect x="12" y="14" width="3" height="1" fill="#fff3b0"/>' +
+    '<rect x="14" y="12" width="1" height="3" fill="#fff3b0"/>' +
     '</svg>',
   inventory:
     '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
@@ -168,6 +188,7 @@ export class SimulationHudView {
 
   private readonly i18n: I18nStore;
   private readonly layout: SimHudLayout;
+  private readonly sprites?: UiSpritesConfig;
   private readonly callbacks: SimulationHudCallbacks;
 
   private readonly statusCardEl: HTMLDivElement;
@@ -185,6 +206,7 @@ export class SimulationHudView {
   constructor(options: SimulationHudViewOptions) {
     this.i18n = options.i18n;
     this.layout = options.layout ?? 'classic';
+    this.sprites = options.sprites;
     this.callbacks = options.callbacks;
 
     this.element = document.createElement('div');
@@ -453,23 +475,46 @@ export class SimulationHudView {
     const moneyEl = document.createElement('span');
     moneyEl.className = 'stapler-sim-money';
     moneyEl.dataset.testid = 'sim-money';
-    moneyEl.textContent = `${snap.money}g`;
+    if (this.sprites?.coinIconUrl) {
+      const coinImg = document.createElement('img');
+      coinImg.className = 'stapler-sim-coin-icon';
+      coinImg.src = this.sprites.coinIconUrl;
+      coinImg.alt = '';
+      moneyEl.append(coinImg, document.createTextNode(`${snap.money}g`));
+    } else {
+      moneyEl.textContent = `${snap.money}g`;
+    }
 
     const stamWrap = document.createElement('div');
     stamWrap.className = 'stapler-sim-stam-inline';
     const stamText = document.createElement('span');
     stamText.className = 'stapler-sim-small';
     stamText.dataset.testid = 'sim-stamina';
-    stamText.textContent = `EN ${snap.stamina}/${snap.maxStamina}`;
+    stamText.textContent = `${snap.stamina}/${snap.maxStamina}`;
 
-    const stamBar = document.createElement('div');
-    stamBar.className = 'stapler-sim-bar-track';
-    const stamFill = document.createElement('div');
-    stamFill.className = 'stapler-sim-bar-fill is-stamina';
-    stamFill.style.width = `${staminaPct}%`;
-    stamBar.appendChild(stamFill);
-
-    stamWrap.append(stamText, stamBar);
+    const gauge = this.sprites?.staminaGauge;
+    if (gauge && gauge.frames > 0) {
+      const ratio = Math.max(0, Math.min(1, snap.stamina / Math.max(1, snap.maxStamina)));
+      const frameIdx = Math.round(ratio * (gauge.frames - 1));
+      const size = gauge.displaySize ?? 28;
+      const wheel = document.createElement('span');
+      wheel.className = 'stapler-sim-stamina-wheel';
+      wheel.setAttribute('aria-hidden', 'true');
+      wheel.style.width = `${size}px`;
+      wheel.style.height = `${size}px`;
+      wheel.style.backgroundImage = `url("${gauge.url}")`;
+      wheel.style.backgroundSize = `${gauge.frames * size}px ${size}px`;
+      wheel.style.backgroundPosition = `-${frameIdx * size}px 0px`;
+      stamWrap.append(wheel, stamText);
+    } else {
+      const stamBar = document.createElement('div');
+      stamBar.className = 'stapler-sim-bar-track';
+      const stamFill = document.createElement('div');
+      stamFill.className = 'stapler-sim-bar-fill is-stamina';
+      stamFill.style.width = `${staminaPct}%`;
+      stamBar.appendChild(stamFill);
+      stamWrap.append(stamText, stamBar);
+    }
     goldStamRow.append(moneyEl, stamWrap);
 
     metaCol.append(calRow, goldStamRow);
@@ -481,7 +526,7 @@ export class SimulationHudView {
     const activeCrop = snap.crops[snap.activeCropId];
     const seedCount = activeCrop ? (snap.inventory[activeCrop.seedItemId] ?? 0) : 0;
     const totalItems = Object.values(snap.inventory).reduce((sum, n) => sum + Math.max(0, n), 0);
-    const hotbarKey = `${this.layout}|${snap.activeTool}|${seedCount}|${totalItems}|${this.activeModal ?? 'none'}`;
+    const hotbarKey = `${this.layout}|${snap.activeTool}|${seedCount}|${totalItems}|${snap.zoningEnabled}|${snap.zonedPlotCount}|${this.activeModal ?? 'none'}`;
     if (hotbarKey === this.lastHotbarKey) {
       return;
     }
@@ -501,6 +546,9 @@ export class SimulationHudView {
       { id: 'water', key: '4', label: this.t('tool_water', 'Water') },
       { id: 'harvest', key: '5', label: this.t('tool_harvest', 'Harvest') },
     ];
+    if (snap.zoningEnabled) {
+      tools.push({ id: 'zone', key: '6', label: this.t('tool_zone', 'Zone') });
+    }
 
     for (const tool of tools) {
       const btn = document.createElement('button');
@@ -600,6 +648,9 @@ export class SimulationHudView {
       { id: 'water', key: '4', label: this.t('tool_water', 'Water') },
       { id: 'harvest', key: '5', label: this.t('tool_harvest', 'Harvest') },
     ];
+    if (snap.zoningEnabled) {
+      tools.push({ id: 'zone', key: 'Z', label: this.t('tool_zone', 'Zone') });
+    }
 
     for (const tool of tools) {
       addIconBtn({

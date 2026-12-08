@@ -173,6 +173,18 @@ describe('validateGameManifest', () => {
       pixelArtUi: true,
       pauseMenuLayout: 'hierarchical',
       simHudLayout: 'top_icons',
+      fontFaces: [{ family: 'PixelBody', url: '/assets/fonts/body.ttf' }],
+      sprites: {
+        panel: { url: '/assets/ui/panel.png', slice: [4, 4, 4, 4], scale: 3 },
+        coinIconUrl: '/assets/ui/coin.png',
+        staminaGauge: {
+          url: '/assets/ui/stamina.png',
+          frames: 37,
+          frameWidth: 16,
+          frameHeight: 16,
+        },
+        cursor: { url: '/assets/ui/cursor.png', hotspot: [4, 2] },
+      },
     };
     titledManifest.titleScreen = {
       backdrop: 'scene',
@@ -186,6 +198,14 @@ describe('validateGameManifest', () => {
     expect(validatedTitled.controlMode).toBe('direct_action');
     expect(validatedTitled.titleScreen?.backdrop).toBe('scene');
     expect(validatedTitled.uiTheme?.pauseMenuLayout).toBe('hierarchical');
+    expect(validatedTitled.uiTheme?.sprites?.panel?.url).toBe('/assets/ui/panel.png');
+
+    const badSlice = structuredClone(titledManifest) as Record<string, unknown>;
+    ((badSlice.uiTheme as Record<string, unknown>).sprites as Record<string, unknown>).panel = {
+      url: '/assets/ui/panel.png',
+      slice: [-1, 4, 4, 4],
+    };
+    expect(() => validateGameManifest(badSlice)).toThrow(/uiTheme\.sprites\.panel\.slice/);
 
     const badControl = structuredClone(titledManifest) as Record<string, unknown>;
     badControl.controlMode = 'twin_stick';

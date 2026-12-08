@@ -38,6 +38,11 @@ games/fortress-meadow/asset-src/
 games/fortress-meadow/assets/
 games/fortress-meadow/public/assets/audio/
 games/fortress-meadow/public/assets/models/
+games/fortress-meadow/public/assets/ui/*
+!games/fortress-meadow/public/assets/ui/title_logo.png
+games/fortress-meadow/public/assets/fonts/*
+!games/fortress-meadow/public/assets/fonts/meadow_body.ttf
+!games/fortress-meadow/public/assets/fonts/meadow_display.ttf
 games/fortress-meadow/public/assets/tiles/meadow_tiles.png
 games/fortress-meadow/public/assets/sprites/*
 !games/fortress-meadow/public/assets/sprites/onion_stages.png

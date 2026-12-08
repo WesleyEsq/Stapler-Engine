@@ -20,9 +20,11 @@
     "lookAtOffset": [0, 0.85, 0],
     "cameraDriftRadius": 1.5,
     "cameraDriftSpeed": 0.14,
+    "logoUrl": "/assets/ui/title_logo.png",
+    "logoPixelArt": false,
     "titleKey": "title_game_name",
     "subtitleKey": "title_tagline",
-    "subtitleStyle": "splash",
+    "subtitleStyle": "banner",
     "versionText": "v0.2 · Stapler Engine",
     "bgmId": "bgm_title",
     "credits": [
@@ -31,7 +33,8 @@
       { "roleKey": "credit_northern_forest", "name": "Hendrik Creates" },
       { "roleKey": "credit_tiny_rpg_characters", "name": "Zeerie on itch.io" },
       { "roleKey": "credit_cute_silly_music", "name": "chajamakesmusic" },
-      { "roleKey": "credit_cartoon_textures", "name": "slurpcanon" }
+      { "roleKey": "credit_cartoon_textures", "name": "slurpcanon" },
+      { "roleKey": "credit_sprout_lands_ui", "name": "Cup Nooble" }
     ]
   },
   "engineConfig": {
@@ -42,25 +45,83 @@
     "maxDpr": 2
   },
   "uiTheme": {
-    "fontFamily": "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif",
-    "titleFontFamily": "'Arial Black', 'Trebuchet MS', 'Verdana', system-ui, sans-serif",
+    "fontFaces": [
+      { "family": "MeadowBody", "url": "/assets/fonts/meadow_body.ttf" },
+      { "family": "MeadowDisplay", "url": "/assets/fonts/meadow_display.ttf" }
+    ],
+    "fontFamily": "'MeadowBody', 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif",
+    "titleFontFamily": "'MeadowDisplay', 'MeadowBody', 'Trebuchet MS', system-ui, sans-serif",
     "pixelArtUi": true,
     "pauseMenuLayout": "hierarchical",
     "simHudLayout": "top_icons",
     "accentColor": "#d97b29",
-    "pauseBackdrop": "rgba(24, 16, 10, 0.68)",
-    "pausePanelBackground": "#f6ecd8",
-    "pausePanelTextColor": "#3b2818",
-    "pausePanelBorderColor": "#7a4e28",
+    "pauseBackdrop": "rgba(24, 16, 10, 0.62)",
+    "pausePanelBackground": "#dcb98a",
+    "pausePanelTextColor": "#3b2416",
+    "pausePanelBorderColor": "#90625d",
     "pausePanelBorderWidth": "3px",
     "pausePanelRadius": "0px",
     "pausePanelShadow": "0 18px 40px rgba(24, 15, 8, 0.55)",
-    "pauseCardBackground": "#ead8b6",
-    "pauseCardBorderColor": "#b89563",
-    "pauseMutedTextColor": "#735538",
-    "pausePrimaryBackground": "#4d8a3f",
+    "pauseCardBackground": "#e8cfa6",
+    "pauseCardBorderColor": "#aa7959",
+    "pauseMutedTextColor": "#6b4731",
+    "pausePrimaryBackground": "#689b3e",
     "pausePrimaryTextColor": "#fffdf7",
-    "pauseSubtitleKey": "pause_subtitle"
+    "pauseSubtitleKey": "pause_subtitle",
+    "sprites": {
+      "panel": {
+        "url": "/assets/ui/panel_parchment.png",
+        "slice": [4, 4, 4, 4],
+        "scale": 4
+      },
+      "card": {
+        "url": "/assets/ui/card_parchment.png",
+        "slice": [4, 4, 4, 4],
+        "scale": 3
+      },
+      "button": {
+        "url": "/assets/ui/btn_wood.png",
+        "slice": [4, 4, 6, 4],
+        "scale": 3
+      },
+      "buttonPressed": {
+        "url": "/assets/ui/btn_wood_pressed.png",
+        "slice": [4, 4, 4, 4],
+        "scale": 3
+      },
+      "buttonPrimary": {
+        "url": "/assets/ui/btn_green.png",
+        "slice": [4, 4, 6, 4],
+        "scale": 3
+      },
+      "slot": {
+        "url": "/assets/ui/btn_wood.png",
+        "slice": [4, 4, 6, 4],
+        "scale": 3
+      },
+      "slotActive": {
+        "url": "/assets/ui/btn_green.png",
+        "slice": [4, 4, 6, 4],
+        "scale": 3
+      },
+      "dialogueBox": {
+        "url": "/assets/ui/dialogue_box.png",
+        "slice": [4, 4, 4, 4],
+        "scale": 4
+      },
+      "coinIconUrl": "/assets/ui/coin.png",
+      "staminaGauge": {
+        "url": "/assets/ui/stamina_circle.png",
+        "frames": 37,
+        "frameWidth": 16,
+        "frameHeight": 16,
+        "displaySize": 34
+      },
+      "cursor": {
+        "url": "/assets/ui/cursor_arrow.png",
+        "hotspot": [6, 2]
+      }
+    }
   },
   "simulation": {
     "dayDurationSeconds": 480,
@@ -77,6 +138,10 @@
       "clearWeed": 0
     },
     "weedSpriteId": "weeds",
+    "zoning": {
+      "enabled": true,
+      "allowedFloorGids": [1, 2, 5]
+    },
     "startingInventory": {
       "onion_seed": 6
     },

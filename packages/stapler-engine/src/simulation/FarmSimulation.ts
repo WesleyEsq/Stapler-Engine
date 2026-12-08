@@ -7,7 +7,7 @@ import type {
   SimulationConfig,
   SimulationSnapshot,
 } from '../types/contracts';
-import { FarmGrid, type FarmPlotMutationReason } from './FarmGrid';
+import { FarmGrid, type FarmPlotMutationReason, type ZoneRectResult } from './FarmGrid';
 import { MarketBoard } from './MarketBoard';
 
 export type PlotActionReason =
@@ -18,7 +18,7 @@ export type PlotActionReason =
 
 export interface PlotActionResult {
   ok: boolean;
-  action?: Exclude<FarmToolKind, 'smart'> | 'clear_weed';
+  action?: Exclude<FarmToolKind, 'smart' | 'zone'> | 'clear_weed';
   reason?: PlotActionReason;
   itemId?: string;
   quantity?: number;
@@ -88,13 +88,41 @@ export class FarmSimulation {
     }
     this.sellBox.clear();
     this.lastReport = null;
-    this.grid.clear();
+    this.grid.clear(this.isZoningEnabled());
     this.market.loadState(this.config.rngSeed ?? 1337, {});
     this.market.rollPrices();
   }
 
+  isZoningEnabled(): boolean {
+    return this.config.zoning?.enabled === true;
+  }
+
   bindFarmableGrid(width: number, height: number, farmableTiles: Uint8Array): void {
-    this.grid.bindLayout(width, height, farmableTiles);
+    this.grid.bindLayout(width, height, farmableTiles, this.isZoningEnabled());
+  }
+
+  bindZoneableMask(width: number, height: number, zoneableTiles: Uint8Array): void {
+    this.grid.bindZoneableMask(width, height, zoneableTiles);
+  }
+
+  applyZoneRect(
+    col0: number,
+    row0: number,
+    col1: number,
+    row1: number,
+    mode: 'add' | 'remove',
+  ): ZoneRectResult {
+    if (!this.isZoningEnabled() || this.runStatus !== 'playing') {
+      return { changed: 0, skippedCrops: 0, capped: false };
+    }
+    return this.grid.applyZoneRect(
+      col0,
+      row0,
+      col1,
+      row1,
+      mode,
+      this.config.zoning?.maxZonedTiles,
+    );
   }
 
   bindInitialWeeds(width: number, height: number, initialWeeds: Uint8Array): void {
@@ -244,6 +272,9 @@ export class FarmSimulation {
     }
 
     const requested = toolOverride ?? this.activeTool;
+    if (requested === 'zone') {
+      return { ok: false, reason: 'nothing_to_do' };
+    }
 
     // Clearable weeds can be mowed on any meadow tile with Smart, Hoe, or Harvest (sickle)
     if (
@@ -267,7 +298,7 @@ export class FarmSimulation {
 
     const crop = this.getActiveCrop();
     const seedCount = crop ? this.getItemCount(crop.seedItemId) : 0;
-    const resolved: Exclude<FarmToolKind, 'smart'> | null =
+    const resolved: Exclude<FarmToolKind, 'smart' | 'zone'> | null =
       requested === 'smart' ? this.grid.resolveSmartAction(col, row, seedCount > 0) : requested;
 
     if (!resolved) {
@@ -531,7 +562,7 @@ export class FarmSimulation {
       if (v > 0) this.sellBox.set(k, Math.floor(v));
     }
 
-    this.grid.loadSnapshot(snap.plots ?? [], snap.weeds);
+    this.grid.loadSnapshot(snap.plots ?? [], snap.weeds, this.isZoningEnabled());
     this.weedsCleared = Math.max(0, Math.floor(snap.weedsCleared ?? 0));
     this.market.loadState(snap.marketRngState ?? 1337, snap.marketPrices ?? {});
     this.lastReport = null;

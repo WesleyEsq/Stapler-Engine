@@ -24,6 +24,7 @@ import rawManifest from '../game.manifest.json';
 import audioRecipe from '../audio.recipe.json';
 import modelsRecipe from '../models.recipe.json';
 import spritesRecipe from '../sprites.recipe.json';
+import uiRecipe from '../ui.recipe.json';
 import farmMeadowRaw from '../public/assets/maps/farm_meadow.tmj?raw';
 import enLocaleRaw from '../public/assets/locales/en.json?raw';
 
@@ -50,7 +51,7 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     expect(FORTRESS_MANIFEST.titleScreen?.sceneEnvironmentId).toBe('farm_meadow');
     expect(FORTRESS_MANIFEST.titleScreen?.bgmId).toBe('bgm_title');
 
-    // Wide 48x40 meadow with 24 starter farmable plots (6x4) centered in the clearing
+    // Wide 48x40 meadow with 8 starter farmable plots (4x2) and dynamic zoning enabled
     expect(parsed.width).toBe(48);
     expect(parsed.height).toBe(40);
     expect(parsed.farmableTiles).toBeDefined();
@@ -58,7 +59,8 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     for (let i = 0; i < (parsed.farmableTiles?.length ?? 0); i += 1) {
       if ((parsed.farmableTiles![i] ?? 0) > 0) farmableCount += 1;
     }
-    expect(farmableCount).toBe(24);
+    expect(farmableCount).toBe(8);
+    expect(FORTRESS_MANIFEST.simulation?.zoning?.enabled).toBe(true);
 
     // Deterministic authored weed groves present on meadow layer
     expect(parsed.initialWeeds).toBeDefined();
@@ -74,7 +76,7 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     const spawn = parsed.spawns.spawn_farm!;
     expect(spawn).toBeDefined();
 
-    const plotPath = Pathfinder.findPath(built.navGrid, spawn, { x: 23.5, z: 19.5 }, { agentRadius: 0.28 });
+    const plotPath = Pathfinder.findPath(built.navGrid, spawn, { x: 22.5, z: 18.5 }, { agentRadius: 0.28 });
     expect(plotPath.length).toBeGreaterThanOrEqual(1);
 
     // Unobstructed straight line-of-sight across the wide open clearing
@@ -127,6 +129,9 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     for (const spr of spritesRecipe.sprites) {
       externalRecipeAssetUrls.add(`${spritesRecipe.publicUrlPrefix}/${spr.id}.png`);
     }
+    for (const uiAsset of uiRecipe.assets) {
+      externalRecipeAssetUrls.add(uiAsset.publicUrl);
+    }
 
     const assertAssetExists = (url?: string): void => {
       if (!url) return;
@@ -150,6 +155,23 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     }
     for (const prop of parsed.props) {
       assertAssetExists(prop.modelUrl);
+    }
+    for (const ff of FORTRESS_MANIFEST.uiTheme?.fontFaces ?? []) {
+      assertAssetExists(ff.url);
+    }
+    const uiSprites = FORTRESS_MANIFEST.uiTheme?.sprites;
+    if (uiSprites) {
+      assertAssetExists(uiSprites.panel?.url);
+      assertAssetExists(uiSprites.card?.url);
+      assertAssetExists(uiSprites.button?.url);
+      assertAssetExists(uiSprites.buttonPressed?.url);
+      assertAssetExists(uiSprites.buttonPrimary?.url);
+      assertAssetExists(uiSprites.slot?.url);
+      assertAssetExists(uiSprites.slotActive?.url);
+      assertAssetExists(uiSprites.dialogueBox?.url);
+      assertAssetExists(uiSprites.coinIconUrl);
+      assertAssetExists(uiSprites.staminaGauge?.url);
+      assertAssetExists(uiSprites.cursor?.url);
     }
 
     // Locale key coverage for environment title, triggers, title screen & credits

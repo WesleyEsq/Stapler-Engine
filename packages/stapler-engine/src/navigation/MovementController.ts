@@ -28,6 +28,17 @@ export interface MovementControllerOptions {
   onNearestChanged?: (target: InteractableTarget | null) => void;
   /** Optional floor-tile hover callback `(col, row, x, z)` when not hovering an interactable. */
   onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  /** Optional raw floor pointer-down hook supporting left/right drag tools (runs before interactables). */
+  onFloorPointerDown?: (
+    tile: { col: number; row: number; x: number; z: number },
+    button: number,
+    playerPos: Vec2,
+  ) => boolean;
+  /** Optional floor pointer-up hook paired with `onFloorPointerDown`. */
+  onFloorPointerUp?: (
+    tile: { col: number; row: number; x: number; z: number } | null,
+    button: number,
+  ) => void;
   /** Optional floor-tile click hook; return `true` if handled instead of standard walk-to-tile. */
   onFloorClick?: (
     tile: { col: number; row: number; x: number; z: number },
@@ -61,6 +72,15 @@ export class MovementController {
   private readonly onHoverChanged?: (target: InteractableTarget | null) => void;
   private readonly onNearestChanged?: (target: InteractableTarget | null) => void;
   private readonly onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  private readonly onFloorPointerDown?: (
+    tile: { col: number; row: number; x: number; z: number },
+    button: number,
+    playerPos: Vec2,
+  ) => boolean;
+  private readonly onFloorPointerUp?: (
+    tile: { col: number; row: number; x: number; z: number } | null,
+    button: number,
+  ) => void;
   private readonly onFloorClick?: (
     tile: { col: number; row: number; x: number; z: number },
     playerPos: Vec2,
@@ -95,6 +115,8 @@ export class MovementController {
     this.onHoverChanged = options.onHoverChanged;
     this.onNearestChanged = options.onNearestChanged;
     this.onFloorHover = options.onFloorHover;
+    this.onFloorPointerDown = options.onFloorPointerDown;
+    this.onFloorPointerUp = options.onFloorPointerUp;
     this.onFloorClick = options.onFloorClick;
     this.onSpaceFallback = options.onSpaceFallback;
 
@@ -113,9 +135,11 @@ export class MovementController {
     if (typeof window !== 'undefined') {
       window.addEventListener('keydown', this.onKeyDown);
       window.addEventListener('keyup', this.onKeyUp);
+      window.addEventListener('pointerup', this.onPointerUp);
     }
     this.domElement.addEventListener('pointerdown', this.onPointerDown);
     this.domElement.addEventListener('pointermove', this.onPointerMove);
+    this.domElement.addEventListener('contextmenu', this.onContextMenu);
   }
 
   setEnabled(
@@ -255,10 +279,38 @@ export class MovementController {
     }
   };
 
+  private suppressNextContextMenu = false;
+
+  private readonly onContextMenu = (e: MouseEvent): void => {
+    if (this.suppressNextContextMenu) {
+      e.preventDefault();
+      this.suppressNextContextMenu = false;
+    }
+  };
+
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    if (!this.onFloorPointerUp) return;
+    if (e.button !== 0 && e.button !== 2) return;
+    const hit = this.raycastFloor(e);
+    this.onFloorPointerUp(hit, e.button);
+  };
+
   private readonly onPointerDown = (e: PointerEvent): void => {
-    if (!this.enabled || e.button !== 0) return;
+    if (!this.enabled || (e.button !== 0 && e.button !== 2)) return;
 
     const pos = this.sprite.getPosition();
+
+    if (this.onFloorPointerDown) {
+      const hitTile = this.raycastFloor(e);
+      if (hitTile && this.onFloorPointerDown(hitTile, e.button, pos)) {
+        if (e.button === 2) {
+          this.suppressNextContextMenu = true;
+        }
+        return;
+      }
+    }
+
+    if (e.button !== 0) return;
 
     // 1. Check clickable interactables first
     const clickedTarget = this.raycastInteractable(e);
@@ -550,9 +602,11 @@ export class MovementController {
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this.onKeyDown);
       window.removeEventListener('keyup', this.onKeyUp);
+      window.removeEventListener('pointerup', this.onPointerUp);
     }
     this.domElement.removeEventListener('pointerdown', this.onPointerDown);
     this.domElement.removeEventListener('pointermove', this.onPointerMove);
+    this.domElement.removeEventListener('contextmenu', this.onContextMenu);
     this.domElement.style.cursor = '';
   }
 }

@@ -64,6 +64,11 @@ export class FarmGridRenderer {
   private readonly hoverReticle: THREE.Mesh;
   private readonly cropGeo: THREE.PlaneGeometry;
   private readonly weedGeo: THREE.PlaneGeometry;
+  private readonly zonePreviewGroup = new THREE.Group();
+  private readonly zonePreviewPool: THREE.Mesh[] = [];
+  private readonly zoneValidMat: THREE.MeshBasicMaterial;
+  private readonly zoneInvalidMat: THREE.MeshBasicMaterial;
+  private readonly zoneRemoveMat: THREE.MeshBasicMaterial;
 
   private readonly plots = new Map<string, PlotVisual>();
   private readonly weeds = new Map<string, WeedVisual>();
@@ -124,6 +129,30 @@ export class FarmGridRenderer {
     // Anchor weeds at bottom edge so gentle breeze sway pivots cleanly from the roots
     this.weedGeo.translate(0, 0.44, 0);
 
+    this.zonePreviewGroup.name = 'stapler_zone_preview';
+    this.zoneValidMat = new THREE.MeshBasicMaterial({
+      color: '#5cd65c',
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.zoneInvalidMat = new THREE.MeshBasicMaterial({
+      color: '#e8534a',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.zoneRemoveMat = new THREE.MeshBasicMaterial({
+      color: '#f0943a',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.group.add(this.zonePreviewGroup);
+
     this.assets.registerObject3D(this.group, 'scene');
     // Ensure shared materials/geometries even if no plots exist yet are tracked
     this.assets.registerObject3D(
@@ -138,6 +167,9 @@ export class FarmGridRenderer {
       new THREE.Mesh(this.weedGeo, this.wateredMat),
       'scene',
     );
+    this.assets.registerObject3D(new THREE.Mesh(this.soilGeo, this.zoneValidMat), 'scene');
+    this.assets.registerObject3D(new THREE.Mesh(this.soilGeo, this.zoneInvalidMat), 'scene');
+    this.assets.registerObject3D(new THREE.Mesh(this.soilGeo, this.zoneRemoveMat), 'scene');
   }
 
   async preloadCropTextures(): Promise<void> {
@@ -203,6 +235,7 @@ export class FarmGridRenderer {
         this.plots.set(key, visual);
       }
 
+      visual.soilMesh.visible = true;
       if (plot.soil === 'untilled') {
         visual.soilMesh.material = this.untilledMat;
       } else if (plot.watered) {
@@ -404,6 +437,61 @@ export class FarmGridRenderer {
     }
     this.hoverReticle.position.set(col + 0.5, 0.025, row + 0.5);
     this.hoverReticle.visible = true;
+  }
+
+  /**
+   * Renders a pooled green/red/amber tile preview rectangle while dragging
+   * or hovering in Zone Mode. Pass `rect = null` to hide the preview cleanly.
+   */
+  setZonePreview(
+    rect: { col0: number; row0: number; col1: number; row1: number } | null,
+    mode: 'add' | 'remove',
+    grid: FarmGrid,
+  ): void {
+    if (!rect) {
+      for (const m of this.zonePreviewPool) m.visible = false;
+      return;
+    }
+
+    const minC = Math.min(Math.floor(rect.col0), Math.floor(rect.col1));
+    const maxC = Math.max(Math.floor(rect.col0), Math.floor(rect.col1));
+    const minR = Math.min(Math.floor(rect.row0), Math.floor(rect.row1));
+    const maxR = Math.max(Math.floor(rect.row0), Math.floor(rect.row1));
+
+    let used = 0;
+    for (let r = minR; r <= maxR; r += 1) {
+      for (let c = minC; c <= maxC; c += 1) {
+        let mesh = this.zonePreviewPool[used];
+        if (!mesh) {
+          mesh = new THREE.Mesh(this.soilGeo, this.zoneValidMat);
+          this.zonePreviewGroup.add(mesh);
+          this.zonePreviewPool.push(mesh);
+        }
+
+        if (mode === 'add') {
+          const valid = grid.isZoneable(c, r);
+          mesh.material = valid ? this.zoneValidMat : this.zoneInvalidMat;
+        } else {
+          const plot = grid.getPlot(c, r);
+          if (plot && !plot.cropId) {
+            mesh.material = this.zoneRemoveMat;
+          } else if (plot?.cropId) {
+            mesh.material = this.zoneInvalidMat;
+          } else {
+            mesh.visible = false;
+            continue;
+          }
+        }
+
+        mesh.position.set(c + 0.5, 0.032, r + 0.5);
+        mesh.visible = true;
+        used += 1;
+      }
+    }
+
+    for (let i = used; i < this.zonePreviewPool.length; i += 1) {
+      this.zonePreviewPool[i]!.visible = false;
+    }
   }
 
   update(dt: number): void {

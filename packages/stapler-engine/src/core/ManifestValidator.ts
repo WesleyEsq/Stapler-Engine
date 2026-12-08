@@ -275,6 +275,106 @@ export function validateGameManifest(raw: unknown): GameManifest {
         'GameManifest.uiTheme.simHudLayout must be "classic" or "top_icons" when provided.',
       );
     }
+    if (theme.fontFaces !== undefined) {
+      if (!Array.isArray(theme.fontFaces)) {
+        throw new ManifestValidationError('GameManifest.uiTheme.fontFaces must be an array.');
+      }
+      for (let i = 0; i < theme.fontFaces.length; i += 1) {
+        const ff = theme.fontFaces[i];
+        if (!isRecord(ff)) {
+          throw new ManifestValidationError(
+            `GameManifest.uiTheme.fontFaces[${i}] must be an object.`,
+          );
+        }
+        assertNonEmptyString(ff.family, `uiTheme.fontFaces[${i}].family`);
+        assertNonEmptyString(ff.url, `uiTheme.fontFaces[${i}].url`);
+      }
+    }
+    if (theme.sprites !== undefined) {
+      if (!isRecord(theme.sprites)) {
+        throw new ManifestValidationError('GameManifest.uiTheme.sprites must be an object.');
+      }
+      const sprites = theme.sprites;
+      const validateNineSlice = (rawSpec: unknown, label: string): void => {
+        if (rawSpec === undefined) return;
+        if (!isRecord(rawSpec)) {
+          throw new ManifestValidationError(`GameManifest.${label} must be an object.`);
+        }
+        assertNonEmptyString(rawSpec.url, `${label}.url`);
+        const slice = rawSpec.slice;
+        const validSlice =
+          (typeof slice === 'number' && Number.isFinite(slice) && slice >= 0) ||
+          (Array.isArray(slice) &&
+            slice.length === 4 &&
+            slice.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0));
+        if (!validSlice) {
+          throw new ManifestValidationError(
+            `GameManifest.${label}.slice must be a non-negative number or [top, right, bottom, left] tuple.`,
+          );
+        }
+        if (rawSpec.scale !== undefined) {
+          assertPositiveNumber(rawSpec.scale, `${label}.scale`);
+        }
+      };
+      for (const key of [
+        'panel',
+        'card',
+        'button',
+        'buttonPressed',
+        'buttonPrimary',
+        'slot',
+        'slotActive',
+        'dialogueBox',
+      ]) {
+        validateNineSlice(sprites[key], `uiTheme.sprites.${key}`);
+      }
+      if (sprites.coinIconUrl !== undefined) {
+        assertNonEmptyString(sprites.coinIconUrl, 'uiTheme.sprites.coinIconUrl');
+      }
+      if (sprites.staminaGauge !== undefined) {
+        if (!isRecord(sprites.staminaGauge)) {
+          throw new ManifestValidationError(
+            'GameManifest.uiTheme.sprites.staminaGauge must be an object.',
+          );
+        }
+        assertNonEmptyString(sprites.staminaGauge.url, 'uiTheme.sprites.staminaGauge.url');
+        assertPositiveNumber(sprites.staminaGauge.frames, 'uiTheme.sprites.staminaGauge.frames');
+        assertPositiveNumber(
+          sprites.staminaGauge.frameWidth,
+          'uiTheme.sprites.staminaGauge.frameWidth',
+        );
+        assertPositiveNumber(
+          sprites.staminaGauge.frameHeight,
+          'uiTheme.sprites.staminaGauge.frameHeight',
+        );
+        if (sprites.staminaGauge.displaySize !== undefined) {
+          assertPositiveNumber(
+            sprites.staminaGauge.displaySize,
+            'uiTheme.sprites.staminaGauge.displaySize',
+          );
+        }
+      }
+      if (sprites.cursor !== undefined) {
+        if (!isRecord(sprites.cursor)) {
+          throw new ManifestValidationError(
+            'GameManifest.uiTheme.sprites.cursor must be an object.',
+          );
+        }
+        assertNonEmptyString(sprites.cursor.url, 'uiTheme.sprites.cursor.url');
+        if (sprites.cursor.hotspot !== undefined) {
+          const hs = sprites.cursor.hotspot;
+          if (
+            !Array.isArray(hs) ||
+            hs.length !== 2 ||
+            !hs.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)
+          ) {
+            throw new ManifestValidationError(
+              'GameManifest.uiTheme.sprites.cursor.hotspot must be a [x, y] pair of non-negative numbers.',
+            );
+          }
+        }
+      }
+    }
   }
 
   if (raw.titleScreen !== undefined) {
@@ -423,6 +523,30 @@ export function validateGameManifest(raw: unknown): GameManifest {
         throw new ManifestValidationError(
           `GameManifest.simulation.weedSpriteId "${wid}" does not exist in sprites.`,
         );
+      }
+    }
+    if (sim.zoning !== undefined) {
+      if (!isRecord(sim.zoning)) {
+        throw new ManifestValidationError('GameManifest.simulation.zoning must be an object.');
+      }
+      if (typeof sim.zoning.enabled !== 'boolean') {
+        throw new ManifestValidationError(
+          'GameManifest.simulation.zoning.enabled must be a boolean.',
+        );
+      }
+      if (
+        !Array.isArray(sim.zoning.allowedFloorGids) ||
+        sim.zoning.allowedFloorGids.length === 0 ||
+        !sim.zoning.allowedFloorGids.every(
+          (n) => typeof n === 'number' && Number.isInteger(n) && n > 0,
+        )
+      ) {
+        throw new ManifestValidationError(
+          'GameManifest.simulation.zoning.allowedFloorGids must be a non-empty array of positive integers.',
+        );
+      }
+      if (sim.zoning.maxZonedTiles !== undefined) {
+        assertPositiveNumber(sim.zoning.maxZonedTiles, 'simulation.zoning.maxZonedTiles');
       }
     }
 

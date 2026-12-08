@@ -67,6 +67,15 @@ export interface SceneManagerOptions {
   onTriggerFired: (event: TriggerFiredEvent, sourceNpcId?: string) => void;
   onNearestInteractableChanged?: (target: InteractableTarget | null) => void;
   onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  onFloorPointerDown?: (
+    tile: { col: number; row: number; x: number; z: number },
+    button: number,
+    playerPos: Vec2,
+  ) => boolean;
+  onFloorPointerUp?: (
+    tile: { col: number; row: number; x: number; z: number } | null,
+    button: number,
+  ) => void;
   onFloorClick?: (
     tile: { col: number; row: number; x: number; z: number },
     playerPos: Vec2,
@@ -93,6 +102,15 @@ export class SceneManager {
   private readonly onTriggerFired: (event: TriggerFiredEvent, sourceNpcId?: string) => void;
   private readonly onNearestInteractableChanged?: (target: InteractableTarget | null) => void;
   private readonly onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  private readonly onFloorPointerDown?: (
+    tile: { col: number; row: number; x: number; z: number },
+    button: number,
+    playerPos: Vec2,
+  ) => boolean;
+  private readonly onFloorPointerUp?: (
+    tile: { col: number; row: number; x: number; z: number } | null,
+    button: number,
+  ) => void;
   private readonly onFloorClick?: (
     tile: { col: number; row: number; x: number; z: number },
     playerPos: Vec2,
@@ -116,6 +134,8 @@ export class SceneManager {
     this.onTriggerFired = options.onTriggerFired;
     this.onNearestInteractableChanged = options.onNearestInteractableChanged;
     this.onFloorHover = options.onFloorHover;
+    this.onFloorPointerDown = options.onFloorPointerDown;
+    this.onFloorPointerUp = options.onFloorPointerUp;
     this.onFloorClick = options.onFloorClick;
     this.onSpaceFallback = options.onSpaceFallback;
     this.onSceneBuilt = options.onSceneBuilt;
@@ -425,6 +445,9 @@ export class SceneManager {
       onPathChanged: (waypoints) => debugOverlay.setActivePath(waypoints),
       onNearestChanged: (target) => this.onNearestInteractableChanged?.(target),
       onFloorHover: (tile) => this.onFloorHover?.(tile),
+      onFloorPointerDown: (tile, button, playerPos) =>
+        this.onFloorPointerDown?.(tile, button, playerPos) ?? false,
+      onFloorPointerUp: (tile, button) => this.onFloorPointerUp?.(tile, button),
       onFloorClick: (tile, playerPos) => this.onFloorClick?.(tile, playerPos) ?? false,
       onSpaceFallback: (playerPos, facingVec) =>
         this.onSpaceFallback?.(playerPos, facingVec) ?? false,
