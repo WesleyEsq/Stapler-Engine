@@ -230,6 +230,27 @@ describe('FarmSimulation', () => {
     expect(mowPlot.action).toBe('clear_weed');
     expect(sim.performPlotAction(1, 1, 'smart').action).toBe('hoe');
 
+    // Clearable weeds cost stamina when configured and reject when stamina is low
+    const weedCostSim = new FarmSimulation(
+      createTestSimConfig({
+        enableMonthlyQuota: false,
+        startingStamina: 3,
+        staminaCosts: { till: 3, plant: 1, water: 2, harvest: 2, clearWeed: 2 },
+      }),
+    );
+    weedCostSim.bindFarmableGrid(4, 4, farmMask);
+    weedCostSim.bindInitialWeeds(4, 4, weedMask);
+    expect(weedCostSim.performPlotAction(3, 0, 'hoe')).toMatchObject({
+      ok: true,
+      action: 'clear_weed',
+      staminaSpent: 2,
+    });
+    expect(weedCostSim.getStamina()).toBe(1);
+    expect(weedCostSim.performPlotAction(1, 1, 'hoe')).toEqual({
+      ok: false,
+      reason: 'low_stamina',
+    });
+
     // Save & reload preserves cleared weeds without re-spawning from initialWeeds
     const snap = sim.toSnapshot();
     const restored = new FarmSimulation(createTestSimConfig({ enableMonthlyQuota: false }));
@@ -310,5 +331,273 @@ describe('FarmSimulation', () => {
     expect(restored.grid.isFarmable(1, 0)).toBe(true);
     expect(restored.grid.getPlot(1, 0)?.cropId).toBe('onion');
     expect(restored.grid.isFarmable(3, 0)).toBe(true);
+  });
+
+  it('defaults to hoe and rejects smart tool when enableSmartTool is false', () => {
+    const sim = new FarmSimulation(createTestSimConfig({ enableSmartTool: false }));
+    expect(sim.isSmartToolEnabled()).toBe(false);
+    expect(sim.getDefaultTool()).toBe('hoe');
+    expect(sim.getActiveTool()).toBe('hoe');
+
+    sim.setActiveTool('water');
+    expect(sim.getActiveTool()).toBe('water');
+    sim.setActiveTool('smart');
+    expect(sim.getActiveTool()).toBe('hoe');
+
+    // Loading a legacy snapshot that saved activeTool='smart' normalizes to 'hoe'
+    const legacySnap = { ...sim.toSnapshot(), activeTool: 'smart' as const };
+    sim.loadSnapshot(legacySnap);
+    expect(sim.getActiveTool()).toBe('hoe');
+  });
+
+  it('supports 32-slot tools-as-items, direct seed planting from active slot, bag-full guards, and slot roundtrip', () => {
+    const multiCrops: Record<string, CropDefinition> = {
+      ...TEST_CROPS,
+      tomato: {
+        id: 'tomato',
+        nameKey: 'crop_tomato',
+        seedItemId: 'tomato_seed',
+        seedNameKey: 'seed_tomato',
+        produceItemId: 'tomato_produce',
+        seedCost: 15,
+        minSellPrice: 25,
+        baseSellPrice: 35,
+        maxSellPrice: 50,
+        growthDays: 2,
+        harvestYield: 1,
+      },
+    };
+
+    const sim = new FarmSimulation(
+      createTestSimConfig({
+        enableSmartTool: false,
+        enableMonthlyQuota: false,
+        zoning: { enabled: true, allowedFloorGids: [1] },
+        inventory: { slots: 32, hotbarSlots: 8, defaultMaxStack: 99 },
+        crops: multiCrops,
+        items: {
+          tool_hoe: { id: 'tool_hoe', nameKey: 'tool_hoe', category: 'tool', toolKind: 'hoe', locked: true },
+          tool_water: { id: 'tool_water', nameKey: 'tool_water', category: 'tool', toolKind: 'water', locked: true },
+          tool_harvest: { id: 'tool_harvest', nameKey: 'tool_harvest', category: 'tool', toolKind: 'harvest', locked: true },
+          onion_seed: { id: 'onion_seed', nameKey: 'seed_onion', category: 'seed', cropId: 'onion' },
+          onion_produce: { id: 'onion_produce', nameKey: 'crop_onion', category: 'produce' },
+          tomato_seed: { id: 'tomato_seed', nameKey: 'seed_tomato', category: 'seed', cropId: 'tomato' },
+          tomato_produce: { id: 'tomato_produce', nameKey: 'crop_tomato', category: 'produce' },
+        },
+        startingSlots: [
+          { slot: 0, itemId: 'tool_hoe', quantity: 1 },
+          { slot: 1, itemId: 'tool_water', quantity: 1 },
+          { slot: 2, itemId: 'tool_harvest', quantity: 1 },
+          { slot: 3, itemId: 'onion_seed', quantity: 1 },
+          { slot: 4, itemId: 'tomato_seed', quantity: 2 },
+        ],
+      }),
+    );
+
+    const mask = new Uint8Array(4 * 4);
+    mask[0] = 1; // (0,0)
+    mask[1] = 1; // (1,0)
+    sim.bindFarmableGrid(4, 4, mask);
+
+    // Slot 0 = Hoe
+    expect(sim.getActiveSlotIndex()).toBe(0);
+    expect(sim.performPlotAction(0, 0).action).toBe('hoe');
+    expect(sim.performPlotAction(1, 0).action).toBe('hoe');
+
+    // Slot 3 = Onion Seed x1 -> plants onion and empties slot 3
+    expect(sim.setActiveSlotIndex(3)).toBe(true);
+    const plantOnion = sim.performPlotAction(0, 0);
+    expect(plantOnion.ok).toBe(true);
+    expect(plantOnion.action).toBe('seed');
+    expect(plantOnion.itemId).toBe('onion_seed');
+    expect(sim.grid.getPlot(0, 0)?.cropId).toBe('onion');
+    expect(sim.bag.getSlot(3)).toBeNull();
+
+    // Selecting empty slot 3 does nothing
+    expect(sim.performPlotAction(1, 0)).toEqual({ ok: false, reason: 'nothing_to_do' });
+
+    // Slot 4 = Tomato Seed x2 -> directly plants tomato without any modal crop switcher
+    expect(sim.setActiveSlotIndex(4)).toBe(true);
+    const plantTomato = sim.performPlotAction(1, 0);
+    expect(plantTomato.ok).toBe(true);
+    expect(plantTomato.itemId).toBe('tomato_seed');
+    expect(sim.grid.getPlot(1, 0)?.cropId).toBe('tomato');
+    expect(sim.bag.getSlot(4)).toEqual({ itemId: 'tomato_seed', quantity: 1 });
+
+    // Zone mode toggles independently of hotbar slots and exits when selecting a slot
+    expect(sim.toggleZoneMode()).toBe(true);
+    expect(sim.isZoneMode()).toBe(true);
+    expect(sim.getActiveTool()).toBe('zone');
+    sim.setActiveSlotIndex(1); // Water
+    expect(sim.isZoneMode()).toBe(false);
+    expect(sim.performPlotAction(0, 0).action).toBe('water');
+    expect(sim.performPlotAction(1, 0).action).toBe('water');
+
+    // Grow to maturity
+    sim.endDay();
+    sim.performPlotAction(0, 0);
+    sim.performPlotAction(1, 0);
+    sim.endDay();
+
+    // Fill every empty bag slot with tomato_seed stacks to test inventory_full protection
+    for (let i = 0; i < 32; i += 1) {
+      if (!sim.bag.getSlot(i)) {
+        sim.bag.setSlot(i, { itemId: 'tomato_seed', quantity: 99 });
+      }
+    }
+    expect(sim.buySeeds('onion', 1).reason).toBe('inventory_full');
+
+    sim.setActiveSlotIndex(2); // Harvest sickle
+    expect(sim.performPlotAction(0, 0)).toEqual({ ok: false, reason: 'inventory_full' });
+    expect(sim.grid.getPlot(0, 0)?.cropId).toBe('onion'); // Crop preserved on full bag
+
+    // Clear slot 10 and harvest succeeds
+    sim.bag.setSlot(10, null);
+    expect(sim.performPlotAction(0, 0).action).toBe('harvest');
+    expect(sim.bag.getSlot(10)).toEqual({ itemId: 'onion_produce', quantity: 1 });
+
+    // Save/load preserves exact slot layout & active slot index
+    const snap = sim.toSnapshot();
+    const restored = new FarmSimulation(sim.config);
+    restored.bindFarmableGrid(4, 4, mask);
+    restored.loadSnapshot(snap);
+    expect(restored.getActiveSlotIndex()).toBe(2);
+    expect(restored.bag.getSlot(10)).toEqual({ itemId: 'onion_produce', quantity: 1 });
+    expect(restored.bag.getSlot(4)).toEqual({ itemId: 'tomato_seed', quantity: 1 });
+  });
+
+  it('tracks health damage, healing, end-of-day refill, and snapshot roundtrip', () => {
+    const sim = new FarmSimulation(
+      createTestSimConfig({ enableMonthlyQuota: false, maxHealth: 100, startingHealth: 80 }),
+    );
+    expect(sim.getMaxHealth()).toBe(100);
+    expect(sim.getHealth()).toBe(80);
+
+    expect(sim.takeDamage(35)).toBe(45);
+    expect(sim.heal(15)).toBe(60);
+    expect(sim.heal(999)).toBe(100);
+    expect(sim.takeDamage(250)).toBe(0);
+
+    sim.heal(55);
+    const snap = sim.toSnapshot();
+    const restored = new FarmSimulation(createTestSimConfig({ enableMonthlyQuota: false }));
+    restored.loadSnapshot(snap);
+    expect(restored.getHealth()).toBe(55);
+
+    sim.endDay();
+    expect(sim.getHealth()).toBe(100);
+  });
+
+  it('blocks walking/zoning on weeds & obstacles and supports Pickaxe durability breaking and snapshot roundtrip', () => {
+    const cfg = createTestSimConfig({
+      enableMonthlyQuota: false,
+      zoning: { enabled: true, allowedFloorGids: [1] },
+      inventory: { slots: 32, hotbarSlots: 8, defaultMaxStack: 99 },
+      obstaclePalette: ['bush_01', 'rock_01'],
+      obstacles: {
+        bush_01: {
+          id: 'bush_01',
+          nameKey: 'obs_bush',
+          modelUrl: '/assets/models/bush_01.glb',
+          maxHp: 30,
+          damagePerHit: 10,
+          staminaCost: 2,
+          requiredTool: 'pickaxe',
+        },
+        rock_01: {
+          id: 'rock_01',
+          nameKey: 'obs_rock',
+          modelUrl: '/assets/models/rock_01.glb',
+          maxHp: 20,
+          damagePerHit: 10,
+          staminaCost: 3,
+          requiredTool: 'pickaxe',
+        },
+      },
+      items: {
+        tool_hoe: { id: 'tool_hoe', nameKey: 'tool_hoe', category: 'tool', toolKind: 'hoe', locked: true },
+        tool_pickaxe: { id: 'tool_pickaxe', nameKey: 'tool_pickaxe', category: 'tool', toolKind: 'pickaxe', locked: true },
+        onion_seed: { id: 'onion_seed', nameKey: 'seed_onion', category: 'seed', cropId: 'onion' },
+      },
+      startingSlots: [
+        { slot: 0, itemId: 'tool_hoe', quantity: 1 },
+        { slot: 1, itemId: 'tool_pickaxe', quantity: 1 },
+        { slot: 2, itemId: 'onion_seed', quantity: 4 },
+      ],
+    });
+
+    const sim = new FarmSimulation(cfg);
+    const zoneable = new Uint8Array(16).fill(1);
+    sim.bindZoneableMask(4, 4, zoneable);
+
+    // Weed at (1, 1), rock_01 at (2, 1), bush_01 at (3, 1)
+    const weeds = new Uint8Array(16);
+    weeds[1 * 4 + 1] = 2;
+    sim.bindInitialWeeds(4, 4, weeds);
+
+    const obstacles = new Uint8Array(16);
+    obstacles[1 * 4 + 2] = 2; // rock_01 (20 HP)
+    obstacles[1 * 4 + 3] = 1; // bush_01 (30 HP)
+    sim.bindInitialObstacles(4, 4, obstacles);
+
+    // Weeds are walkable, whereas 3D obstacles block walking
+    expect(sim.isTileWalkBlocked(0, 1)).toBe(false);
+    expect(sim.isTileWalkBlocked(1, 1)).toBe(false);
+    expect(sim.isTileWalkBlocked(2, 1)).toBe(true);
+
+    // Zoning row 1 skips weed & obstacle tiles
+    const zRes = sim.applyZoneRect(0, 1, 3, 1, 'add');
+    expect(zRes.changed).toBe(1);
+    expect(zRes.skippedBlocked).toBe(3);
+    expect(sim.grid.isFarmable(0, 1)).toBe(true);
+    expect(sim.grid.isFarmable(1, 1)).toBe(false);
+    expect(sim.grid.isFarmable(2, 1)).toBe(false);
+
+    // Clear weed with Hoe -> unblocks walking and allows zoning
+    sim.setActiveSlotIndex(0);
+    expect(sim.performPlotAction(1, 1).action).toBe('clear_weed');
+    expect(sim.isTileWalkBlocked(1, 1)).toBe(false);
+    expect(sim.applyZoneRect(1, 1, 1, 1, 'add').changed).toBe(1);
+
+    // Wrong tool (Hoe & Seeds) on rock returns wrong_tool without damaging or spending seeds
+    const wrongHoe = sim.performPlotAction(2, 1);
+    expect(wrongHoe.ok).toBe(false);
+    expect(wrongHoe.reason).toBe('wrong_tool');
+    expect(wrongHoe.requiredTool).toBe('pickaxe');
+
+    sim.setActiveSlotIndex(2);
+    expect(sim.performPlotAction(2, 1).reason).toBe('wrong_tool');
+    expect(sim.bag.getSlot(2)?.quantity).toBe(4);
+
+    // Switch to Pickaxe (slot 1): 1st hit damages bush_01 (30 -> 20 HP), stays walk-blocked
+    sim.setActiveSlotIndex(1);
+    const staminaBefore = sim.getStamina();
+    const hit1 = sim.performPlotAction(3, 1);
+    expect(hit1.ok).toBe(true);
+    expect(hit1.action).toBe('hit_obstacle');
+    expect(hit1.hp).toBe(20);
+    expect(hit1.maxHp).toBe(30);
+    expect(sim.getStamina()).toBe(staminaBefore - 2);
+    expect(sim.isTileWalkBlocked(3, 1)).toBe(true);
+
+    // Snapshot preserves partially damaged obstacles and obstaclesCleared count
+    const hitRock = sim.performPlotAction(2, 1);
+    expect(hitRock.hp).toBe(10);
+    const breakRock = sim.performPlotAction(2, 1);
+    expect(breakRock.ok).toBe(true);
+    expect(breakRock.action).toBe('break_obstacle');
+    expect(breakRock.hp).toBe(0);
+    expect(sim.getObstaclesCleared()).toBe(1);
+    expect(sim.isTileWalkBlocked(2, 1)).toBe(false);
+    expect(sim.applyZoneRect(2, 1, 2, 1, 'add').changed).toBe(1);
+
+    const snap = sim.toSnapshot();
+    const restored = new FarmSimulation(cfg);
+    restored.bindZoneableMask(4, 4, zoneable);
+    restored.loadSnapshot(snap);
+    expect(restored.getObstaclesCleared()).toBe(1);
+    expect(restored.isTileWalkBlocked(2, 1)).toBe(false);
+    expect(restored.isTileWalkBlocked(3, 1)).toBe(true);
+    expect(restored.grid.getObstacle(3, 1)?.hp).toBe(20);
   });
 });

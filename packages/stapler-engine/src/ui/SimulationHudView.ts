@@ -3,8 +3,11 @@ import type {
   CropDefinition,
   DaySettlementReport,
   FarmToolKind,
+  InventorySlot,
+  ItemDefinition,
   MarketPriceEntry,
   SimHudLayout,
+  UiHudIconsConfig,
   UiSpritesConfig,
 } from '../types/contracts';
 
@@ -22,10 +25,19 @@ export interface SimulationHudSnapshot {
   currentQuota: number;
   stamina: number;
   maxStamina: number;
+  health?: number;
+  maxHealth?: number;
   activeTool: FarmToolKind;
   activeCropId: string;
   crops: Record<string, CropDefinition>;
   inventory: Record<string, number>;
+  slots?: Array<InventorySlot | null>;
+  hotbarSlots?: number;
+  activeSlotIndex?: number;
+  zoneMode?: boolean;
+  items?: Record<string, ItemDefinition>;
+  heldItem?: InventorySlot | null;
+  inventoryRevision?: number;
   sellBox: Record<string, number>;
   marketEntries: MarketPriceEntry[];
   sellBoxEstimatedPayout: number;
@@ -33,12 +45,17 @@ export interface SimulationHudSnapshot {
   totalSoldCount: number;
   runStatus: 'playing' | 'auction_lost';
   clockPaused: boolean;
+  smartToolEnabled?: boolean;
   zoningEnabled: boolean;
   zonedPlotCount: number;
 }
 
 export interface SimulationHudCallbacks {
   onSelectTool: (tool: FarmToolKind) => void;
+  onSelectSlot?: (slotIndex: number) => void;
+  onToggleZoneMode?: () => void;
+  onClickInventorySlot?: (slotIndex: number, button: 'left' | 'right') => void;
+  onCancelHeldItem?: () => void;
   onSelectCrop?: (cropId: string) => void;
   onBuySeeds: (cropId: string, quantity: number) => void;
   onDepositSellBox: (itemId: string, quantity: number) => void;
@@ -53,6 +70,7 @@ export interface SimulationHudViewOptions {
   parent: HTMLElement;
   i18n: I18nStore;
   layout?: SimHudLayout;
+  showUtilityDock?: boolean;
   sprites?: UiSpritesConfig;
   callbacks: SimulationHudCallbacks;
 }
@@ -146,33 +164,73 @@ const PIXEL_ICONS: Record<string, string> = {
     '<rect x="4" y="3" width="3" height="10" fill="currentColor"/>' +
     '<rect x="9" y="3" width="3" height="10" fill="currentColor"/>' +
     '</svg>',
+  dots:
+    '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
+    '<rect x="2" y="7" width="3" height="3" fill="currentColor"/>' +
+    '<rect x="7" y="7" width="3" height="3" fill="currentColor"/>' +
+    '<rect x="12" y="7" width="3" height="3" fill="currentColor"/>' +
+    '</svg>',
 };
 
 function renderDaylightClockSvg(dayProgress: number): string {
   const clamped = Math.max(0, Math.min(1, dayProgress));
-  // Semicircle from left (PI) to right (0) centered at (24, 24), radius 16
-  const angle = Math.PI * (1 - clamped);
-  const cx = Math.round(24 + Math.cos(angle) * 15);
-  const cy = Math.round(23 - Math.sin(angle) * 14);
+  // Smooth solar arc across a 36x24 pixel diorama window
+  const angle = Math.PI * (0.92 - clamped * 0.84);
+  const cx = Math.round(18 + Math.cos(angle) * 12);
+  const cy = Math.round(17 - Math.sin(angle) * 11);
   const isDusk = clamped >= 0.72;
   const isAfternoon = clamped >= 0.42 && !isDusk;
-  const skyColor = isDusk ? '#d46a3e' : isAfternoon ? '#67aee0' : '#8fd3f4';
-  const orbColor = isDusk ? '#ffe082' : '#fff066';
-  const orbCore = isDusk ? '#ff9e43' : '#ffd43b';
+
+  const skyTop = isDusk ? '#584272' : isAfternoon ? '#4f9bd4' : '#64b8e6';
+  const skyMid = isDusk ? '#b86266' : isAfternoon ? '#7dc1ec' : '#94d7f5';
+  const skyLow = isDusk ? '#eba05b' : isAfternoon ? '#c2e6f7' : '#d2f0fa';
+  const cloudMain = isDusk ? '#f5bfa0' : '#fffdf7';
+  const cloudShade = isDusk ? '#d68b7a' : '#d6ecf7';
+  const hillBack = isDusk ? '#3c5e3a' : isAfternoon ? '#5e9c44' : '#68a84b';
+  const hillFront = isDusk ? '#2c472c' : isAfternoon ? '#488234' : '#4f8c38';
+  const grassEdge = isDusk ? '#4a7043' : '#80c454';
+  const orbGlow = isDusk ? '#ffc278' : '#fff7a8';
+  const orbBody = isDusk ? '#ff9345' : '#ffd845';
+  const orbCore = isDusk ? '#ffe399' : '#fffbe0';
+
+  const stars = isDusk
+    ? '<rect x="5" y="3" width="1" height="1" fill="#fff6cc"/>' +
+      '<rect x="11" y="5" width="1" height="1" fill="#ffe9a6"/>' +
+      '<rect x="29" y="4" width="1" height="1" fill="#fff6cc"/>'
+    : '';
 
   return (
-    `<svg viewBox="0 0 48 28" shape-rendering="crispEdges" class="stapler-sim-dial-svg" aria-hidden="true">` +
-    // Pixel sky dome
-    `<rect x="6" y="10" width="36" height="14" fill="${skyColor}"/>` +
-    `<rect x="10" y="6" width="28" height="4" fill="${skyColor}"/>` +
-    `<rect x="16" y="4" width="16" height="2" fill="${skyColor}"/>` +
-    // Subtle horizon grass band
-    `<rect x="4" y="23" width="40" height="3" fill="#4f8a3c"/>` +
-    // Sun / Dusk orb
-    `<rect x="${cx - 3}" y="${cy - 3}" width="6" height="6" fill="${orbColor}"/>` +
-    `<rect x="${cx - 2}" y="${cy - 2}" width="4" height="4" fill="${orbCore}"/>` +
-    // Frame notches
-    `<rect x="2" y="22" width="44" height="2" fill="#4a3019"/>` +
+    `<svg viewBox="0 0 36 24" shape-rendering="crispEdges" class="stapler-sim-dial-svg" aria-hidden="true">` +
+    // Layered atmospheric sky bands
+    `<rect x="0" y="0" width="36" height="8" fill="${skyTop}"/>` +
+    `<rect x="0" y="8" width="36" height="6" fill="${skyMid}"/>` +
+    `<rect x="0" y="14" width="36" height="5" fill="${skyLow}"/>` +
+    stars +
+    // Soft drifting pixel clouds
+    `<rect x="4" y="5" width="6" height="2" fill="${cloudMain}"/>` +
+    `<rect x="5" y="4" width="4" height="1" fill="${cloudMain}"/>` +
+    `<rect x="4" y="7" width="6" height="1" fill="${cloudShade}"/>` +
+    `<rect x="24" y="7" width="7" height="2" fill="${cloudMain}"/>` +
+    `<rect x="26" y="6" width="4" height="1" fill="${cloudMain}"/>` +
+    `<rect x="25" y="9" width="6" height="1" fill="${cloudShade}"/>` +
+    // Radiant sun / dusk orb
+    `<rect x="${cx - 2}" y="${cy - 3}" width="4" height="6" fill="${orbGlow}"/>` +
+    `<rect x="${cx - 3}" y="${cy - 2}" width="6" height="4" fill="${orbGlow}"/>` +
+    `<rect x="${cx - 2}" y="${cy - 2}" width="4" height="4" fill="${orbBody}"/>` +
+    `<rect x="${cx - 1}" y="${cy - 1}" width="2" height="2" fill="${orbCore}"/>` +
+    // Rolling meadow hills & horizon detail
+    `<rect x="0" y="18" width="36" height="6" fill="${hillBack}"/>` +
+    `<rect x="3" y="17" width="11" height="2" fill="${hillBack}"/>` +
+    `<rect x="22" y="17" width="12" height="2" fill="${hillBack}"/>` +
+    `<rect x="0" y="20" width="36" height="4" fill="${hillFront}"/>` +
+    `<rect x="10" y="19" width="16" height="2" fill="${hillFront}"/>` +
+    `<rect x="12" y="19" width="12" height="1" fill="${grassEdge}"/>` +
+    `<rect x="0" y="20" width="8" height="1" fill="${grassEdge}"/>` +
+    `<rect x="28" y="20" width="8" height="1" fill="${grassEdge}"/>` +
+    // Tiny pasture fence silhouettes on left hill
+    `<rect x="5" y="17" width="1" height="3" fill="#7a4c2d"/>` +
+    `<rect x="9" y="17" width="1" height="3" fill="#7a4c2d"/>` +
+    `<rect x="4" y="18" width="7" height="1" fill="#9c6844"/>` +
     `</svg>`
   );
 }
@@ -188,24 +246,41 @@ export class SimulationHudView {
 
   private readonly i18n: I18nStore;
   private readonly layout: SimHudLayout;
+  private readonly showUtilityDock: boolean;
   private readonly sprites?: UiSpritesConfig;
   private readonly callbacks: SimulationHudCallbacks;
 
+  private readonly topLeftEl: HTMLDivElement;
   private readonly statusCardEl: HTMLDivElement;
+  private readonly topRightEl: HTMLDivElement;
+  private readonly vitalsCardEl: HTMLDivElement;
+  private readonly hotbarWrapEl: HTMLDivElement;
+  private readonly activeItemTagEl: HTMLDivElement;
   private readonly hotbarEl: HTMLDivElement;
+  private readonly utilityBarEl: HTMLDivElement;
   private readonly toastEl: HTMLDivElement;
+  private readonly floatingLayerEl: HTMLDivElement;
   private readonly modalBackdropEl: HTMLDivElement;
   private readonly modalPanelEl: HTMLDivElement;
+  private readonly heldCursorEl: HTMLDivElement;
 
   private snapshot: SimulationHudSnapshot | null = null;
   private activeModal: SimModalKind = null;
   private lastReport: DaySettlementReport | null = null;
+  private lastStatusKey = '';
+  private lastVitalsKey = '';
   private lastHotbarKey = '';
+  private lastModalKey = '';
+  private lastActiveTagKey = '';
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeTagTimer: ReturnType<typeof setTimeout> | null = null;
+  private activeTagHideTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly floatTimers = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(options: SimulationHudViewOptions) {
     this.i18n = options.i18n;
     this.layout = options.layout ?? 'classic';
+    this.showUtilityDock = options.showUtilityDock !== false;
     this.sprites = options.sprites;
     this.callbacks = options.callbacks;
 
@@ -214,17 +289,46 @@ export class SimulationHudView {
     this.element.dataset.layout = this.layout;
     options.parent.appendChild(this.element);
 
+    this.topLeftEl = document.createElement('div');
+    this.topLeftEl.className = 'stapler-sim-top-left';
+
     this.statusCardEl = document.createElement('div');
     this.statusCardEl.className = 'stapler-sim-status';
     this.statusCardEl.dataset.testid = 'sim-status';
+
+    this.topRightEl = document.createElement('div');
+    this.topRightEl.className = 'stapler-sim-top-right';
+
+    this.vitalsCardEl = document.createElement('div');
+    this.vitalsCardEl.className = 'stapler-sim-vitals';
+    this.vitalsCardEl.dataset.testid = 'sim-vitals';
+    this.vitalsCardEl.hidden = this.layout === 'classic';
+    this.topLeftEl.append(this.statusCardEl, this.vitalsCardEl);
 
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'stapler-sim-toast';
     this.toastEl.hidden = true;
 
+    this.floatingLayerEl = document.createElement('div');
+    this.floatingLayerEl.className = 'stapler-sim-float-layer';
+
+    this.hotbarWrapEl = document.createElement('div');
+    this.hotbarWrapEl.className = 'stapler-sim-hotbar-wrap';
+
+    this.activeItemTagEl = document.createElement('div');
+    this.activeItemTagEl.className = 'stapler-sim-active-item';
+    this.activeItemTagEl.hidden = true;
+
     this.hotbarEl = document.createElement('div');
     this.hotbarEl.className = 'stapler-sim-hotbar';
     this.hotbarEl.dataset.testid = 'sim-hotbar';
+    this.hotbarWrapEl.append(this.activeItemTagEl, this.hotbarEl);
+
+    this.utilityBarEl = document.createElement('div');
+    this.utilityBarEl.className = 'stapler-sim-utility-bar';
+    this.utilityBarEl.dataset.testid = 'sim-utility-bar';
+    this.utilityBarEl.hidden = this.layout !== 'bottom_hotbar' || !this.showUtilityDock;
+    this.topRightEl.append(this.utilityBarEl);
 
     this.modalBackdropEl = document.createElement('div');
     this.modalBackdropEl.className = 'stapler-sim-modal-backdrop';
@@ -233,7 +337,12 @@ export class SimulationHudView {
     this.modalPanelEl = document.createElement('div');
     this.modalPanelEl.className = 'stapler-sim-modal';
     this.modalPanelEl.dataset.testid = 'sim-modal';
-    this.modalBackdropEl.appendChild(this.modalPanelEl);
+
+    this.heldCursorEl = document.createElement('div');
+    this.heldCursorEl.className = 'stapler-inv-held-cursor';
+    this.heldCursorEl.hidden = true;
+
+    this.modalBackdropEl.append(this.modalPanelEl, this.heldCursorEl);
 
     this.modalBackdropEl.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
@@ -241,13 +350,23 @@ export class SimulationHudView {
         this.closeModals();
       }
     });
+    this.modalBackdropEl.addEventListener('pointermove', (e) => {
+      if (!this.heldCursorEl.hidden) {
+        this.heldCursorEl.style.left = `${e.clientX}px`;
+        this.heldCursorEl.style.top = `${e.clientY}px`;
+      }
+    });
     this.hotbarEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.utilityBarEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.vitalsCardEl.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.statusCardEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     this.element.append(
-      this.statusCardEl,
+      this.topLeftEl,
+      this.topRightEl,
+      this.floatingLayerEl,
       this.toastEl,
-      this.hotbarEl,
+      this.hotbarWrapEl,
       this.modalBackdropEl,
     );
   }
@@ -272,33 +391,56 @@ export class SimulationHudView {
   }
 
   openInventoryModal(): void {
-    this.activeModal = this.activeModal === 'inventory' ? null : 'inventory';
+    const next = this.activeModal === 'inventory' ? null : 'inventory';
+    if (next === null && this.activeModal === 'inventory') {
+      this.callbacks.onCancelHeldItem?.();
+    }
+    this.activeModal = next;
+    this.lastModalKey = '';
     this.syncModalVisibility();
     this.renderModal();
   }
 
   openMarketModal(): void {
+    if (this.activeModal === 'inventory') {
+      this.callbacks.onCancelHeldItem?.();
+    }
     this.activeModal = this.activeModal === 'market' ? null : 'market';
+    this.lastModalKey = '';
     this.syncModalVisibility();
     this.renderModal();
   }
 
   openSellBoxModal(): void {
+    if (this.activeModal === 'inventory') {
+      this.callbacks.onCancelHeldItem?.();
+    }
     this.activeModal = 'sell_box';
+    this.lastModalKey = '';
     this.syncModalVisibility();
     this.renderModal();
   }
 
   openSettlementModal(report: DaySettlementReport): void {
+    if (this.activeModal === 'inventory') {
+      this.callbacks.onCancelHeldItem?.();
+    }
     this.lastReport = report;
     this.activeModal = 'settlement';
+    this.lastModalKey = '';
     this.syncModalVisibility();
     this.renderModal();
   }
 
   closeModals(): void {
     if (this.activeModal === null) return;
+    const wasInventory = this.activeModal === 'inventory';
     this.activeModal = null;
+    this.lastModalKey = '';
+    this.heldCursorEl.hidden = true;
+    if (wasInventory) {
+      this.callbacks.onCancelHeldItem?.();
+    }
     this.syncModalVisibility();
   }
 
@@ -312,6 +454,88 @@ export class SimulationHudView {
       this.toastEl.hidden = true;
       this.toastTimer = null;
     }, 2400);
+  }
+
+  /**
+   * Displays a brief floating pixel-art callout anchored directly at a projected
+   * screen coordinate (e.g. rising out of a clicked rock, bush, or crop tile).
+   */
+  showFloatingMessage(
+    message: string,
+    screenX: number,
+    screenY: number,
+    tone: 'info' | 'warn' | 'good' = 'info',
+  ): void {
+    const rect = this.element.getBoundingClientRect();
+    const width = rect.width || window.innerWidth || 800;
+    const height = rect.height || window.innerHeight || 600;
+    const x = Math.max(115, Math.min(width - 115, screenX));
+    let y = Math.max(46, Math.min(height - 148, screenY));
+
+    // Replace duplicate identical callout or stagger slightly above nearby callouts
+    const existing = Array.from(this.floatingLayerEl.children) as HTMLDivElement[];
+    for (const node of existing) {
+      if (node.dataset.msg === message) {
+        node.remove();
+        continue;
+      }
+      const nx = Number(node.dataset.x ?? 0);
+      const ny = Number(node.dataset.y ?? 0);
+      if (Math.abs(nx - x) < 90 && Math.abs(ny - y) < 28) {
+        y = Math.max(46, y - 28);
+      }
+    }
+
+    const el = document.createElement('div');
+    el.className = `stapler-sim-float-msg is-${tone}`;
+    el.textContent = message;
+    el.dataset.msg = message;
+    el.dataset.x = String(x);
+    el.dataset.y = String(y);
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+    this.floatingLayerEl.appendChild(el);
+
+    const timer = setTimeout(() => {
+      el.remove();
+      this.floatTimers.delete(timer);
+    }, 1550);
+    this.floatTimers.add(timer);
+  }
+
+  private flashActiveItemTag(text: string | null, key: string): void {
+    if (key === this.lastActiveTagKey) {
+      if (text !== null && !this.activeItemTagEl.hidden) {
+        this.activeItemTagEl.textContent = text;
+      }
+      return;
+    }
+    this.lastActiveTagKey = key;
+    if (this.activeTagTimer !== null) {
+      clearTimeout(this.activeTagTimer);
+      this.activeTagTimer = null;
+    }
+    if (this.activeTagHideTimer !== null) {
+      clearTimeout(this.activeTagHideTimer);
+      this.activeTagHideTimer = null;
+    }
+    if (text === null) {
+      this.activeItemTagEl.classList.remove('is-fading');
+      this.activeItemTagEl.hidden = true;
+      return;
+    }
+    this.activeItemTagEl.textContent = text;
+    this.activeItemTagEl.classList.remove('is-fading');
+    this.activeItemTagEl.hidden = false;
+    this.activeTagTimer = setTimeout(() => {
+      this.activeTagTimer = null;
+      this.activeItemTagEl.classList.add('is-fading');
+      this.activeTagHideTimer = setTimeout(() => {
+        this.activeTagHideTimer = null;
+        this.activeItemTagEl.hidden = true;
+        this.activeItemTagEl.classList.remove('is-fading');
+      }, 280);
+    }, 2000);
   }
 
   update(snapshot: SimulationHudSnapshot): void {
@@ -328,6 +552,18 @@ export class SimulationHudView {
       clearTimeout(this.toastTimer);
       this.toastTimer = null;
     }
+    if (this.activeTagTimer !== null) {
+      clearTimeout(this.activeTagTimer);
+      this.activeTagTimer = null;
+    }
+    if (this.activeTagHideTimer !== null) {
+      clearTimeout(this.activeTagHideTimer);
+      this.activeTagHideTimer = null;
+    }
+    for (const timer of this.floatTimers) {
+      clearTimeout(timer);
+    }
+    this.floatTimers.clear();
     this.element.remove();
   }
 
@@ -341,7 +577,7 @@ export class SimulationHudView {
   }
 
   private renderStatus(snap: SimulationHudSnapshot): void {
-    if (this.layout === 'top_icons') {
+    if (this.layout === 'top_icons' || this.layout === 'bottom_hotbar') {
       this.renderCompactClockStatus(snap);
       return;
     }
@@ -429,8 +665,25 @@ export class SimulationHudView {
   }
 
   private renderCompactClockStatus(snap: SimulationHudSnapshot): void {
+    this.renderVitalsCard(snap);
+
+    const progressPct = Math.round(snap.dayProgress * 100);
+    const zoneActive = Boolean(snap.zoneMode) || snap.activeTool === 'zone';
+    const statusKey = `${snap.month}|${snap.day}|${progressPct}|${snap.clockPaused}|${snap.money}|${snap.quotaEnabled}|${snap.currentQuota}|${snap.zoningEnabled}|${zoneActive}`;
+    if (statusKey === this.lastStatusKey) {
+      return;
+    }
+    this.lastStatusKey = statusKey;
+
     const isDusk = snap.dayProgress >= 0.72;
     const isAfternoon = snap.dayProgress >= 0.42 && !isDusk;
+    const phaseKind = snap.clockPaused
+      ? 'paused'
+      : isDusk
+        ? 'dusk'
+        : isAfternoon
+          ? 'afternoon'
+          : 'morning';
     const phaseLabel = snap.clockPaused
       ? this.t('hud_paused_clock', 'Paused')
       : isDusk
@@ -439,11 +692,12 @@ export class SimulationHudView {
           ? this.t('clock_afternoon', 'Afternoon')
           : this.t('clock_morning', 'Morning');
 
-    const staminaPct = Math.round(
-      (snap.stamina / Math.max(1, snap.maxStamina)) * 100,
-    );
-
     this.statusCardEl.innerHTML = '';
+    this.statusCardEl.classList.add('is-layered');
+
+    // Primary Sprout-styled top-left plaque: Dedicated bigger Daylight Clock + Calendar/Phase
+    const mainPlaque = document.createElement('div');
+    mainPlaque.className = 'stapler-sim-status-main';
 
     const clockWrap = document.createElement('div');
     clockWrap.className = 'stapler-sim-clock-card';
@@ -457,20 +711,38 @@ export class SimulationHudView {
     const metaCol = document.createElement('div');
     metaCol.className = 'stapler-sim-clock-meta';
 
-    const calRow = document.createElement('div');
-    calRow.className = 'stapler-sim-row';
     const calBadge = document.createElement('span');
     calBadge.className = 'stapler-sim-badge';
     calBadge.dataset.testid = 'sim-calendar';
     calBadge.textContent = `${this.t('hud_month', 'M')}${snap.month} · ${this.t('hud_day', 'Day')} ${snap.day}`;
 
     const phaseBadge = document.createElement('span');
-    phaseBadge.className = `stapler-sim-phase ${isDusk ? 'is-dusk' : ''}`;
+    phaseBadge.className = `stapler-sim-phase is-${phaseKind}`;
     phaseBadge.textContent = phaseLabel;
-    calRow.append(calBadge, phaseBadge);
 
-    const goldStamRow = document.createElement('div');
-    goldStamRow.className = 'stapler-sim-row';
+    metaCol.append(calBadge, phaseBadge);
+    clockWrap.append(dialBox, metaCol);
+    mainPlaque.appendChild(clockWrap);
+
+    const makeHangPegs = (): HTMLDivElement => {
+      const pegs = document.createElement('div');
+      pegs.className = 'stapler-sim-hang-pegs';
+      pegs.setAttribute('aria-hidden', 'true');
+      const pegLeft = document.createElement('span');
+      pegLeft.className = 'stapler-sim-hang-peg';
+      const pegRight = document.createElement('span');
+      pegRight.className = 'stapler-sim-hang-peg';
+      pegs.append(pegLeft, pegRight);
+      return pegs;
+    };
+
+    // Wooden peg connectors + hanging coin tray below the main plaque
+    const hangWrap = document.createElement('div');
+    hangWrap.className = 'stapler-sim-hang-wrap';
+    const pegs = makeHangPegs();
+
+    const goldTray = document.createElement('div');
+    goldTray.className = 'stapler-sim-gold-tray';
 
     const moneyEl = document.createElement('span');
     moneyEl.className = 'stapler-sim-money';
@@ -480,74 +752,214 @@ export class SimulationHudView {
       coinImg.className = 'stapler-sim-coin-icon';
       coinImg.src = this.sprites.coinIconUrl;
       coinImg.alt = '';
+      coinImg.draggable = false;
       moneyEl.append(coinImg, document.createTextNode(`${snap.money}g`));
     } else {
       moneyEl.textContent = `${snap.money}g`;
     }
+    goldTray.appendChild(moneyEl);
 
-    const stamWrap = document.createElement('div');
-    stamWrap.className = 'stapler-sim-stam-inline';
-    const stamText = document.createElement('span');
-    stamText.className = 'stapler-sim-small';
-    stamText.dataset.testid = 'sim-stamina';
-    stamText.textContent = `${snap.stamina}/${snap.maxStamina}`;
+    if (snap.quotaEnabled) {
+      const daysLeft = Math.max(0, snap.daysPerMonth - snap.day + 1);
+      const quotaEl = document.createElement('span');
+      quotaEl.className = 'stapler-sim-quota';
+      quotaEl.dataset.testid = 'sim-quota';
+      quotaEl.textContent = `· ${this.t('hud_quota', 'Quota')}: ${snap.currentQuota}g (${daysLeft}d)`;
+      goldTray.appendChild(quotaEl);
+    }
 
-    const gauge = this.sprites?.staminaGauge;
-    if (gauge && gauge.frames > 0) {
-      const ratio = Math.max(0, Math.min(1, snap.stamina / Math.max(1, snap.maxStamina)));
-      const frameIdx = Math.round(ratio * (gauge.frames - 1));
-      const size = gauge.displaySize ?? 28;
+    hangWrap.append(pegs, goldTray);
+
+    const hangRow = document.createElement('div');
+    hangRow.className = 'stapler-sim-hang-row';
+    hangRow.appendChild(hangWrap);
+
+    if (snap.zoningEnabled) {
+      const zoneBtn = document.createElement('button');
+      zoneBtn.type = 'button';
+      zoneBtn.dataset.testid = 'tool-zone';
+      zoneBtn.className = `stapler-sim-zone-toggle ${zoneActive ? 'is-active' : ''}`.trim();
+      zoneBtn.title = `${this.t('tool_zone', 'Zone')} [Z]`;
+
+      const iconWrap = document.createElement('span');
+      iconWrap.className = 'stapler-sim-zone-icon';
+      const customZoneUrl = this.sprites?.hudIcons?.zone;
+      if (customZoneUrl) {
+        const img = document.createElement('img');
+        img.className = this.sprites?.hudIconsPixelArt !== false ? 'is-pixel-art' : '';
+        img.src = customZoneUrl;
+        img.alt = '';
+        img.draggable = false;
+        iconWrap.appendChild(img);
+      } else {
+        iconWrap.innerHTML = PIXEL_ICONS.zone ?? '';
+      }
+
+      const labelEl = document.createElement('span');
+      labelEl.className = 'stapler-sim-zone-label';
+      labelEl.textContent = `${this.t('tool_zone', 'Zone')} [Z]`;
+
+      zoneBtn.append(iconWrap, labelEl);
+      zoneBtn.onclick = () => {
+        if (this.callbacks.onToggleZoneMode) {
+          this.callbacks.onToggleZoneMode();
+        } else {
+          this.callbacks.onSelectTool(zoneActive ? 'hoe' : 'zone');
+        }
+      };
+
+      const zoneHangWrap = document.createElement('div');
+      zoneHangWrap.className = 'stapler-sim-hang-wrap is-zone-hang';
+      zoneHangWrap.append(makeHangPegs(), zoneBtn);
+      hangRow.appendChild(zoneHangWrap);
+    }
+
+    this.statusCardEl.append(mainPlaque, hangRow);
+  }
+
+  private renderVitalsCard(snap: SimulationHudSnapshot): void {
+    const hp = snap.health ?? 100;
+    const maxHp = snap.maxHealth ?? 100;
+    const vitalsKey = `${hp}|${maxHp}|${snap.stamina}|${snap.maxStamina}`;
+    if (vitalsKey === this.lastVitalsKey) {
+      return;
+    }
+    this.lastVitalsKey = vitalsKey;
+
+    this.vitalsCardEl.hidden = false;
+    this.vitalsCardEl.innerHTML = '';
+
+    this.vitalsCardEl.append(
+      this.buildResourceBarRow({
+        kind: 'health',
+        label: this.t('hud_health', 'Health'),
+        value: hp,
+        max: maxHp,
+        spec: this.sprites?.healthBar,
+        testId: 'sim-health',
+      }),
+      this.buildResourceBarRow({
+        kind: 'stamina',
+        label: this.t('hud_stamina', 'Stamina'),
+        value: snap.stamina,
+        max: snap.maxStamina,
+        spec: this.sprites?.staminaBar,
+        gauge: this.sprites?.staminaGauge,
+        testId: 'sim-stamina',
+      }),
+    );
+  }
+
+  private buildResourceBarRow(opts: {
+    kind: 'health' | 'stamina';
+    label: string;
+    value: number;
+    max: number;
+    spec?: import('../types/contracts').UiStaminaBarSpec;
+    gauge?: import('../types/contracts').UiStaminaGaugeSpec;
+    testId: string;
+  }): HTMLDivElement {
+    const ratio = Math.max(0, Math.min(1, opts.value / Math.max(1, opts.max)));
+    const pct = Math.round(ratio * 100);
+    const stateClass =
+      pct === 0 ? 'is-empty' : pct <= 20 ? 'is-critical' : pct <= 40 ? 'is-low' : '';
+
+    const row = document.createElement('div');
+    row.className = `stapler-sim-stam-row is-${opts.kind} ${stateClass}`.trim();
+
+    const valText = document.createElement('span');
+    valText.className = `stapler-sim-stam-val ${stateClass}`.trim();
+    valText.dataset.testid = opts.testId;
+    valText.textContent = `${opts.value}/${opts.max}`;
+
+    if (opts.spec) {
+      if (opts.spec.iconUrl) {
+        const iconImg = document.createElement('img');
+        iconImg.className = `stapler-sim-stam-icon is-${opts.kind}`;
+        iconImg.src = opts.spec.iconUrl;
+        iconImg.alt = '';
+        iconImg.draggable = false;
+        row.appendChild(iconImg);
+      }
+      const track = document.createElement('div');
+      track.className = `stapler-sim-stamina-bar is-${opts.kind}`;
+      track.setAttribute('role', 'progressbar');
+      track.setAttribute('aria-valuenow', String(opts.value));
+      track.setAttribute('aria-valuemax', String(opts.max));
+      track.setAttribute('aria-label', opts.label);
+
+      const fillClip = document.createElement('div');
+      fillClip.className = 'stapler-sim-stamina-fill-clip';
+      const fill = document.createElement('div');
+      fill.className = `stapler-sim-stamina-fill is-${opts.kind} ${stateClass}`.trim();
+      fill.style.width = `${pct}%`;
+      fillClip.appendChild(fill);
+      track.appendChild(fillClip);
+      row.append(track, valText);
+    } else if (opts.gauge && opts.gauge.frames > 0) {
+      const frameIdx = Math.round(ratio * (opts.gauge.frames - 1));
+      const size = opts.gauge.displaySize ?? 28;
       const wheel = document.createElement('span');
       wheel.className = 'stapler-sim-stamina-wheel';
       wheel.setAttribute('aria-hidden', 'true');
       wheel.style.width = `${size}px`;
       wheel.style.height = `${size}px`;
-      wheel.style.backgroundImage = `url("${gauge.url}")`;
-      wheel.style.backgroundSize = `${gauge.frames * size}px ${size}px`;
+      wheel.style.backgroundImage = `url("${opts.gauge.url}")`;
+      wheel.style.backgroundSize = `${opts.gauge.frames * size}px ${size}px`;
       wheel.style.backgroundPosition = `-${frameIdx * size}px 0px`;
-      stamWrap.append(wheel, stamText);
+      row.append(wheel, valText);
     } else {
-      const stamBar = document.createElement('div');
-      stamBar.className = 'stapler-sim-bar-track';
-      const stamFill = document.createElement('div');
-      stamFill.className = 'stapler-sim-bar-fill is-stamina';
-      stamFill.style.width = `${staminaPct}%`;
-      stamBar.appendChild(stamFill);
-      stamWrap.append(stamText, stamBar);
+      const bar = document.createElement('div');
+      bar.className = 'stapler-sim-bar-track';
+      const fill = document.createElement('div');
+      fill.className = `stapler-sim-bar-fill is-${opts.kind}`;
+      fill.style.width = `${pct}%`;
+      bar.appendChild(fill);
+      row.append(bar, valText);
     }
-    goldStamRow.append(moneyEl, stamWrap);
 
-    metaCol.append(calRow, goldStamRow);
-    clockWrap.append(dialBox, metaCol);
-    this.statusCardEl.appendChild(clockWrap);
+    return row;
   }
 
   private renderHotbar(snap: SimulationHudSnapshot): void {
+    if (snap.slots) {
+      this.renderSlottedHotbar(snap);
+      return;
+    }
+
     const activeCrop = snap.crops[snap.activeCropId];
     const seedCount = activeCrop ? (snap.inventory[activeCrop.seedItemId] ?? 0) : 0;
     const totalItems = Object.values(snap.inventory).reduce((sum, n) => sum + Math.max(0, n), 0);
-    const hotbarKey = `${this.layout}|${snap.activeTool}|${seedCount}|${totalItems}|${snap.zoningEnabled}|${snap.zonedPlotCount}|${this.activeModal ?? 'none'}`;
+    const smartEnabled = snap.smartToolEnabled !== false;
+    const hotbarKey = `${this.layout}|${this.showUtilityDock}|${smartEnabled}|${snap.activeTool}|${seedCount}|${totalItems}|${snap.zoningEnabled}|${snap.zonedPlotCount}|${this.activeModal ?? 'none'}`;
     if (hotbarKey === this.lastHotbarKey) {
       return;
     }
     this.lastHotbarKey = hotbarKey;
 
+    this.activeItemTagEl.hidden = true;
     this.hotbarEl.innerHTML = '';
+    this.utilityBarEl.innerHTML = '';
+    this.utilityBarEl.hidden = this.layout !== 'bottom_hotbar' || !this.showUtilityDock;
 
-    if (this.layout === 'top_icons') {
-      this.renderTopIconToolbar(snap, seedCount, totalItems);
+    if (this.layout === 'top_icons' || this.layout === 'bottom_hotbar') {
+      this.renderIconBars(snap, seedCount, totalItems, this.layout === 'bottom_hotbar');
       return;
     }
 
-    const tools: Array<{ id: FarmToolKind; key: string; label: string }> = [
-      { id: 'smart', key: '1', label: this.t('tool_smart', 'Smart') },
-      { id: 'hoe', key: '2', label: this.t('tool_hoe', 'Hoe') },
-      { id: 'seed', key: '3', label: `${this.t('tool_seed', 'Seeds')} (${seedCount})` },
-      { id: 'water', key: '4', label: this.t('tool_water', 'Water') },
-      { id: 'harvest', key: '5', label: this.t('tool_harvest', 'Harvest') },
-    ];
+    const tools: Array<{ id: FarmToolKind; key: string; label: string }> = [];
+    let keyIdx = 1;
+    if (smartEnabled) {
+      tools.push({ id: 'smart', key: String(keyIdx++), label: this.t('tool_smart', 'Smart') });
+    }
+    tools.push(
+      { id: 'hoe', key: String(keyIdx++), label: this.t('tool_hoe', 'Hoe') },
+      { id: 'seed', key: String(keyIdx++), label: `${this.t('tool_seed', 'Seeds')} (${seedCount})` },
+      { id: 'water', key: String(keyIdx++), label: this.t('tool_water', 'Water') },
+      { id: 'harvest', key: String(keyIdx++), label: this.t('tool_harvest', 'Harvest') },
+    );
     if (snap.zoningEnabled) {
-      tools.push({ id: 'zone', key: '6', label: this.t('tool_zone', 'Zone') });
+      tools.push({ id: 'zone', key: String(keyIdx++), label: this.t('tool_zone', 'Zone') });
     }
 
     for (const tool of tools) {
@@ -595,20 +1007,25 @@ export class SimulationHudView {
     this.hotbarEl.append(invBtn, marketBtn, endDayBtn, pauseBtn);
   }
 
-  private renderTopIconToolbar(
+  private renderIconBars(
     snap: SimulationHudSnapshot,
     seedCount: number,
     totalItems: number,
+    splitUtilityDock: boolean,
   ): void {
-    const addIconBtn = (opts: {
-      testId: string;
-      iconKey: string;
-      hotkey: string;
-      title: string;
-      active?: boolean;
-      badge?: string;
-      onClick: () => void;
-    }): void => {
+    const pixelArtIcons = this.sprites?.hudIconsPixelArt !== false;
+    const addIconBtn = (
+      target: HTMLElement,
+      opts: {
+        testId: string;
+        iconKey: keyof UiHudIconsConfig;
+        hotkey: string;
+        title: string;
+        active?: boolean;
+        badge?: string;
+        onClick: () => void;
+      },
+    ): void => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.dataset.testid = opts.testId;
@@ -622,13 +1039,25 @@ export class SimulationHudView {
 
       const iconSpan = document.createElement('span');
       iconSpan.className = 'stapler-sim-icon-art';
-      iconSpan.innerHTML = PIXEL_ICONS[opts.iconKey] ?? '';
+      const customUrl = this.sprites?.hudIcons?.[opts.iconKey];
+      if (customUrl) {
+        const img = document.createElement('img');
+        img.className = `stapler-sim-icon-img ${pixelArtIcons ? 'is-pixel-art' : ''}`;
+        img.src = customUrl;
+        img.alt = '';
+        img.draggable = false;
+        iconSpan.appendChild(img);
+      } else {
+        iconSpan.innerHTML = PIXEL_ICONS[opts.iconKey] ?? '';
+      }
 
-      const labelSpan = document.createElement('span');
-      labelSpan.className = 'stapler-sim-icon-label';
-      labelSpan.textContent = opts.title;
-
-      btn.append(keyTag, iconSpan, labelSpan);
+      btn.append(keyTag, iconSpan);
+      if (!splitUtilityDock) {
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'stapler-sim-icon-label';
+        labelSpan.textContent = opts.title;
+        btn.appendChild(labelSpan);
+      }
 
       if (opts.badge !== undefined) {
         const badgeEl = document.createElement('span');
@@ -638,22 +1067,27 @@ export class SimulationHudView {
       }
 
       btn.onclick = opts.onClick;
-      this.hotbarEl.appendChild(btn);
+      target.appendChild(btn);
     };
 
-    const tools: Array<{ id: FarmToolKind; key: string; label: string; badge?: string }> = [
-      { id: 'smart', key: '1', label: this.t('tool_smart', 'Smart') },
-      { id: 'hoe', key: '2', label: this.t('tool_hoe', 'Hoe') },
-      { id: 'seed', key: '3', label: this.t('tool_seed', 'Seeds'), badge: String(seedCount) },
-      { id: 'water', key: '4', label: this.t('tool_water', 'Water') },
-      { id: 'harvest', key: '5', label: this.t('tool_harvest', 'Harvest') },
-    ];
+    const smartEnabled = snap.smartToolEnabled !== false;
+    const tools: Array<{ id: FarmToolKind; key: string; label: string; badge?: string }> = [];
+    let keyIdx = 1;
+    if (smartEnabled) {
+      tools.push({ id: 'smart', key: String(keyIdx++), label: this.t('tool_smart', 'Auto') });
+    }
+    tools.push(
+      { id: 'hoe', key: String(keyIdx++), label: this.t('tool_hoe', 'Hoe') },
+      { id: 'seed', key: String(keyIdx++), label: this.t('tool_seed', 'Seeds'), badge: String(seedCount) },
+      { id: 'water', key: String(keyIdx++), label: this.t('tool_water', 'Water') },
+      { id: 'harvest', key: String(keyIdx++), label: this.t('tool_harvest', 'Harvest') },
+    );
     if (snap.zoningEnabled) {
       tools.push({ id: 'zone', key: 'Z', label: this.t('tool_zone', 'Zone') });
     }
 
     for (const tool of tools) {
-      addIconBtn({
+      addIconBtn(this.hotbarEl, {
         testId: `tool-${tool.id}`,
         iconKey: tool.id,
         hotkey: tool.key,
@@ -664,11 +1098,18 @@ export class SimulationHudView {
       });
     }
 
-    const sep = document.createElement('div');
-    sep.className = 'stapler-sim-sep';
-    this.hotbarEl.appendChild(sep);
+    if (splitUtilityDock && !this.showUtilityDock) {
+      return;
+    }
 
-    addIconBtn({
+    const utilityTarget = splitUtilityDock ? this.utilityBarEl : this.hotbarEl;
+    if (!splitUtilityDock) {
+      const sep = document.createElement('div');
+      sep.className = 'stapler-sim-sep';
+      this.hotbarEl.appendChild(sep);
+    }
+
+    addIconBtn(utilityTarget, {
       testId: 'btn-inventory',
       iconKey: 'inventory',
       hotkey: 'I',
@@ -678,7 +1119,7 @@ export class SimulationHudView {
       onClick: () => this.openInventoryModal(),
     });
 
-    addIconBtn({
+    addIconBtn(utilityTarget, {
       testId: 'btn-market',
       iconKey: 'market',
       hotkey: 'M',
@@ -687,7 +1128,7 @@ export class SimulationHudView {
       onClick: () => this.openMarketModal(),
     });
 
-    addIconBtn({
+    addIconBtn(utilityTarget, {
       testId: 'btn-pause',
       iconKey: 'pause',
       hotkey: 'Esc',
@@ -696,13 +1137,236 @@ export class SimulationHudView {
     });
   }
 
+  private renderSlottedHotbar(snap: SimulationHudSnapshot): void {
+    const slots = snap.slots ?? [];
+    const hotbarCount = Math.max(1, Math.min(slots.length || 8, snap.hotbarSlots ?? 8));
+    const activeIdx = snap.activeSlotIndex ?? 0;
+    const zoneActive = Boolean(snap.zoneMode) || snap.activeTool === 'zone';
+
+    const sliceSig = Array.from({ length: hotbarCount }, (_, i) => {
+      const s = slots[i];
+      return s ? `${s.itemId}:${s.quantity}` : '_';
+    }).join(',');
+    const hotbarKey = `slotted|${this.layout}|${this.showUtilityDock}|${activeIdx}|${zoneActive}|${this.activeModal ?? 'none'}|${sliceSig}`;
+    if (hotbarKey === this.lastHotbarKey) {
+      return;
+    }
+    this.lastHotbarKey = hotbarKey;
+
+    this.hotbarEl.innerHTML = '';
+    this.utilityBarEl.innerHTML = '';
+    this.utilityBarEl.hidden = this.layout !== 'bottom_hotbar' || !this.showUtilityDock;
+
+    for (let i = 0; i < hotbarCount; i += 1) {
+      const slot = slots[i] ?? null;
+      const def = slot ? snap.items?.[slot.itemId] : undefined;
+      const isActive = !zoneActive && activeIdx === i;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.dataset.testid = `hotbar-slot-${i}`;
+      btn.className = `stapler-sim-icon-btn ${isActive ? 'is-active' : ''} ${slot ? 'has-item' : 'is-empty'}`.trim();
+
+      const keyTag = document.createElement('span');
+      keyTag.className = 'stapler-sim-icon-key';
+      keyTag.textContent = String(i + 1);
+
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'stapler-sim-icon-art';
+
+      if (slot) {
+        const info = this.describeItem(snap, slot.itemId, slot.quantity);
+        btn.title = `${info.name} [${i + 1}]`;
+        btn.setAttribute('aria-label', info.name);
+        this.renderItemGraphic(iconSpan, slot.itemId, snap.items, snap.crops);
+        btn.append(keyTag, iconSpan);
+
+        const showQty =
+          slot.quantity > 1 ||
+          (def !== undefined && def.category !== 'tool' && def.category !== 'weapon');
+        if (showQty) {
+          const badgeEl = document.createElement('span');
+          badgeEl.className = 'stapler-sim-icon-badge';
+          badgeEl.textContent = String(slot.quantity);
+          btn.appendChild(badgeEl);
+        }
+      } else {
+        btn.title = `${this.t('hotbar_empty_slot', 'Empty Slot')} [${i + 1}]`;
+        btn.setAttribute('aria-label', btn.title);
+        btn.append(keyTag, iconSpan);
+      }
+
+      btn.onclick = () => this.callbacks.onSelectSlot?.(i);
+      this.hotbarEl.appendChild(btn);
+    }
+
+    const sep = document.createElement('div');
+    sep.className = 'stapler-sim-sep';
+    this.hotbarEl.appendChild(sep);
+
+    const dotsBtn = document.createElement('button');
+    dotsBtn.type = 'button';
+    dotsBtn.dataset.testid = 'btn-inventory';
+    dotsBtn.className = `stapler-sim-icon-btn stapler-sim-dots-btn ${this.activeModal === 'inventory' ? 'is-active' : ''}`.trim();
+    dotsBtn.title = `${this.t('hud_inventory', 'Bag')} [I]`;
+    dotsBtn.setAttribute('aria-label', this.t('hud_inventory', 'Bag'));
+
+    const dotsKey = document.createElement('span');
+    dotsKey.className = 'stapler-sim-icon-key';
+    dotsKey.textContent = 'I';
+
+    const dotsArt = document.createElement('span');
+    dotsArt.className = 'stapler-sim-icon-art';
+    dotsArt.innerHTML = PIXEL_ICONS.dots ?? '';
+    dotsBtn.append(dotsKey, dotsArt);
+    dotsBtn.onclick = () => this.openInventoryModal();
+    this.hotbarEl.appendChild(dotsBtn);
+
+    if (zoneActive) {
+      this.flashActiveItemTag(`${this.t('tool_zone', 'Zone')} [Z]`, 'zone');
+    } else {
+      const heldSlot = slots[activeIdx] ?? null;
+      if (heldSlot) {
+        const info = this.describeItem(snap, heldSlot.itemId, heldSlot.quantity);
+        const label =
+          heldSlot.quantity > 1 ? `${info.name} × ${heldSlot.quantity}` : info.name;
+        this.flashActiveItemTag(label, `${activeIdx}:${heldSlot.itemId}`);
+      } else {
+        this.flashActiveItemTag(null, `empty:${activeIdx}`);
+      }
+    }
+  }
+
+  private renderItemGraphic(
+    target: HTMLElement,
+    itemId: string,
+    items?: Record<string, ItemDefinition>,
+    crops?: Record<string, CropDefinition>,
+  ): void {
+    const pixelArtIcons = this.sprites?.hudIconsPixelArt !== false;
+    const def = items?.[itemId];
+    let iconUrl = def?.iconUrl;
+    let fallbackKey: keyof UiHudIconsConfig | undefined;
+
+    if (def?.category === 'tool' && def.toolKind) {
+      fallbackKey = def.toolKind;
+      iconUrl = iconUrl ?? this.sprites?.hudIcons?.[def.toolKind];
+    } else if (def?.category === 'seed' || Object.values(crops ?? {}).some((c) => c.seedItemId === itemId)) {
+      fallbackKey = 'seed';
+      iconUrl = iconUrl ?? this.sprites?.hudIcons?.seed;
+    }
+
+    if (iconUrl) {
+      const img = document.createElement('img');
+      img.className = `stapler-sim-icon-img ${pixelArtIcons ? 'is-pixel-art' : ''}`;
+      img.src = iconUrl;
+      img.alt = '';
+      img.draggable = false;
+      target.appendChild(img);
+    } else if (fallbackKey && PIXEL_ICONS[fallbackKey]) {
+      target.innerHTML = PIXEL_ICONS[fallbackKey] ?? '';
+    } else {
+      const badge = document.createElement('span');
+      badge.className = 'stapler-sim-icon-fallback';
+      badge.textContent = itemId.slice(0, 3).toUpperCase();
+      target.appendChild(badge);
+    }
+  }
+
+  private describeItem(
+    snap: SimulationHudSnapshot,
+    itemId: string,
+    quantity: number,
+  ): { name: string; detail: string } {
+    const def = snap.items?.[itemId];
+    const crops = Object.values(snap.crops);
+    const seedCrop =
+      (def?.cropId ? snap.crops[def.cropId] : undefined) ??
+      crops.find((c) => c.seedItemId === itemId);
+    const prodCrop = crops.find((c) => c.produceItemId === itemId);
+
+    const name = def?.nameKey
+      ? this.t(def.nameKey, itemId)
+      : seedCrop
+        ? this.t(seedCrop.seedNameKey, itemId)
+        : prodCrop
+          ? this.t(prodCrop.nameKey, itemId)
+          : itemId;
+
+    if (def?.category === 'tool') {
+      const desc = def.descriptionKey ? this.t(def.descriptionKey, '') : '';
+      return {
+        name,
+        detail: desc || this.t('inventory_cat_tool', 'Tool'),
+      };
+    }
+    if (seedCrop) {
+      return {
+        name,
+        detail: `${this.t('inventory_cat_seed', 'Seed')} · ${seedCrop.growthDays}d · ×${quantity}`,
+      };
+    }
+    if (prodCrop) {
+      const price =
+        snap.marketEntries.find((m) => m.cropId === prodCrop.id)?.price ??
+        prodCrop.baseSellPrice;
+      return {
+        name,
+        detail: `${this.t('inventory_cat_produce', 'Produce')} · ${price}g ${this.t('sellbox_each', 'each')} · ×${quantity}`,
+      };
+    }
+    return {
+      name,
+      detail: `${this.t('inventory_cat_item', 'Supply')} · ×${quantity}`,
+    };
+  }
+
+  private updateHeldCursor(snap: SimulationHudSnapshot): void {
+    const held = snap.heldItem;
+    if (!held || this.activeModal !== 'inventory') {
+      this.heldCursorEl.hidden = true;
+      this.heldCursorEl.innerHTML = '';
+      return;
+    }
+    this.heldCursorEl.innerHTML = '';
+    const iconSpan = document.createElement('span');
+    iconSpan.className = 'stapler-sim-icon-art';
+    this.renderItemGraphic(iconSpan, held.itemId, snap.items, snap.crops);
+    this.heldCursorEl.appendChild(iconSpan);
+    if (held.quantity > 1) {
+      const qtyEl = document.createElement('span');
+      qtyEl.className = 'stapler-sim-icon-badge';
+      qtyEl.textContent = String(held.quantity);
+      this.heldCursorEl.appendChild(qtyEl);
+    }
+    this.heldCursorEl.hidden = false;
+  }
+
   private renderModal(): void {
     const snap = this.snapshot;
     if (!snap || this.activeModal === null) return;
 
+    const modalKey =
+      this.activeModal === 'inventory'
+        ? `inv|${snap.inventoryRevision ?? 0}|${snap.money}|${snap.activeSlotIndex ?? 0}|${snap.heldItem ? `${snap.heldItem.itemId}:${snap.heldItem.quantity}` : 'none'}`
+        : this.activeModal === 'settlement'
+          ? `settle|${this.lastReport?.dayCompleted ?? 0}|${snap.runStatus}`
+          : `${this.activeModal}|${snap.day}|${snap.money}|${snap.inventoryRevision ?? 0}|${snap.sellBoxEstimatedPayout}`;
+
+    if (modalKey === this.lastModalKey) {
+      this.updateHeldCursor(snap);
+      return;
+    }
+    this.lastModalKey = modalKey;
+
+    this.modalPanelEl.classList.toggle(
+      'is-inventory-grid',
+      this.activeModal === 'inventory' && Boolean(snap.slots),
+    );
     this.modalPanelEl.innerHTML = '';
     if (this.activeModal === 'inventory') {
       this.renderInventoryModal(snap);
+      this.updateHeldCursor(snap);
     } else if (this.activeModal === 'market') {
       this.renderMarketModal(snap);
     } else if (this.activeModal === 'sell_box') {
@@ -713,6 +1377,11 @@ export class SimulationHudView {
   }
 
   private renderInventoryModal(snap: SimulationHudSnapshot): void {
+    if (snap.slots) {
+      this.renderSlottedInventoryModal(snap);
+      return;
+    }
+
     const header = this.buildModalHeader(
       this.t('inventory_title', 'Homestead Bag'),
       () => this.closeModals(),
@@ -801,6 +1470,116 @@ export class SimulationHudView {
     footer.textContent = `${this.t('settle_balance', 'Gold Balance')}: ${snap.money}g`;
 
     this.modalPanelEl.append(list, footer);
+  }
+
+  private renderSlottedInventoryModal(snap: SimulationHudSnapshot): void {
+    const slots = snap.slots ?? [];
+    const hotbarCount = Math.max(1, Math.min(slots.length || 8, snap.hotbarSlots ?? 8));
+    const activeIdx = snap.activeSlotIndex ?? 0;
+
+    const header = this.buildModalHeader(
+      this.t('inventory_title', 'Homestead Bag'),
+      () => this.closeModals(),
+    );
+    this.modalPanelEl.appendChild(header);
+
+    const subtitle = document.createElement('div');
+    subtitle.className = 'stapler-sim-modal-sub';
+    subtitle.textContent = this.t(
+      'inventory_grid_sub',
+      'Left-click to pick up or swap · Right-click to split · Row 1 is your Hotbar [1–8].',
+    );
+    this.modalPanelEl.appendChild(subtitle);
+
+    const inspectorEl = document.createElement('div');
+    inspectorEl.className = 'stapler-inv-inspector';
+    const defaultInspectText = snap.heldItem
+      ? (() => {
+          const info = this.describeItem(snap, snap.heldItem.itemId, snap.heldItem.quantity);
+          return `${info.name} — ${info.detail}`;
+        })()
+      : this.t('inventory_hover_hint', 'Hover an item to inspect.');
+    inspectorEl.textContent = defaultInspectText;
+
+    const buildGridSection = (labelText: string, start: number, end: number, isHotbar: boolean): void => {
+      const sectionLabel = document.createElement('div');
+      sectionLabel.className = 'stapler-inv-section-label';
+      sectionLabel.textContent = labelText;
+
+      const gridEl = document.createElement('div');
+      gridEl.className = `stapler-inv-grid ${isHotbar ? 'is-hotbar-row' : ''}`.trim();
+
+      for (let idx = start; idx < end; idx += 1) {
+        const slot = slots[idx] ?? null;
+        const def = slot ? snap.items?.[slot.itemId] : undefined;
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.dataset.testid = `inv-slot-${idx}`;
+        cell.className = `stapler-inv-slot ${isHotbar && idx === activeIdx ? 'is-active' : ''} ${slot ? 'has-item' : 'is-empty'}`.trim();
+
+        if (isHotbar) {
+          const keyTag = document.createElement('span');
+          keyTag.className = 'stapler-inv-slot-key';
+          keyTag.textContent = String(idx + 1);
+          cell.appendChild(keyTag);
+        }
+
+        if (slot) {
+          const iconSpan = document.createElement('span');
+          iconSpan.className = 'stapler-inv-slot-art';
+          this.renderItemGraphic(iconSpan, slot.itemId, snap.items, snap.crops);
+          cell.appendChild(iconSpan);
+
+          const showQty =
+            slot.quantity > 1 ||
+            (def !== undefined && def.category !== 'tool' && def.category !== 'weapon');
+          if (showQty) {
+            const qtyEl = document.createElement('span');
+            qtyEl.className = 'stapler-inv-slot-qty';
+            qtyEl.textContent = String(slot.quantity);
+            cell.appendChild(qtyEl);
+          }
+
+          const info = this.describeItem(snap, slot.itemId, slot.quantity);
+          cell.title = `${info.name} — ${info.detail}`;
+          cell.onpointerenter = () => {
+            inspectorEl.textContent = `${info.name} — ${info.detail}`;
+          };
+        } else {
+          cell.onpointerenter = () => {
+            inspectorEl.textContent = defaultInspectText;
+          };
+        }
+
+        cell.oncontextmenu = (e) => {
+          e.preventDefault();
+        };
+        cell.onpointerdown = (e) => {
+          e.stopPropagation();
+          if (e.button === 0) {
+            this.callbacks.onClickInventorySlot?.(idx, 'left');
+          } else if (e.button === 2) {
+            e.preventDefault();
+            this.callbacks.onClickInventorySlot?.(idx, 'right');
+          }
+        };
+
+        gridEl.appendChild(cell);
+      }
+
+      this.modalPanelEl.append(sectionLabel, gridEl);
+    };
+
+    buildGridSection(this.t('inventory_hotbar_label', 'Hotbar [1–8]'), 0, hotbarCount, true);
+    buildGridSection(this.t('inventory_backpack_label', 'Backpack'), hotbarCount, slots.length, false);
+
+    const footer = document.createElement('div');
+    footer.className = 'stapler-sim-modal-footer';
+    const balanceEl = document.createElement('span');
+    balanceEl.textContent = `${this.t('settle_balance', 'Gold Balance')}: ${snap.money}g`;
+    footer.append(inspectorEl, balanceEl);
+
+    this.modalPanelEl.append(footer);
   }
 
   private renderMarketModal(snap: SimulationHudSnapshot): void {

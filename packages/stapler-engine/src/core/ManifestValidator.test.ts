@@ -172,10 +172,12 @@ describe('validateGameManifest', () => {
     titledManifest.uiTheme = {
       pixelArtUi: true,
       pauseMenuLayout: 'hierarchical',
-      simHudLayout: 'top_icons',
+      simHudLayout: 'bottom_hotbar',
+      simHudUtilityDock: false,
       fontFaces: [{ family: 'PixelBody', url: '/assets/fonts/body.ttf' }],
       sprites: {
         panel: { url: '/assets/ui/panel.png', slice: [4, 4, 4, 4], scale: 3 },
+        hudDialFrame: { url: '/assets/ui/dial_frame.png', slice: [7, 7, 7, 7], scale: 2 },
         coinIconUrl: '/assets/ui/coin.png',
         staminaGauge: {
           url: '/assets/ui/stamina.png',
@@ -183,7 +185,17 @@ describe('validateGameManifest', () => {
           frameWidth: 16,
           frameHeight: 16,
         },
+        staminaBar: {
+          track: { url: '/assets/ui/bar_track.png', slice: [3, 3, 4, 3], scale: 2 },
+          fill: { url: '/assets/ui/bar_fill.png', slice: [2, 3, 2, 3], scale: 2 },
+          iconUrl: '/assets/ui/icon_stamina.png',
+        },
         cursor: { url: '/assets/ui/cursor.png', hotspot: [4, 2] },
+        hudIconsPixelArt: true,
+        hudIcons: {
+          hoe: '/assets/ui/icon_hoe.png',
+          water: '/assets/ui/icon_water.png',
+        },
       },
     };
     titledManifest.titleScreen = {
@@ -219,6 +231,14 @@ describe('validateGameManifest', () => {
     (badPauseLayout.uiTheme as Record<string, unknown>).pauseMenuLayout = 'radial';
     expect(() => validateGameManifest(badPauseLayout)).toThrow(/pauseMenuLayout/);
 
+    const badSmartFlag = structuredClone(titledManifest) as Record<string, unknown>;
+    (badSmartFlag.simulation as Record<string, unknown>).enableSmartTool = 'false';
+    expect(() => validateGameManifest(badSmartFlag)).toThrow(/enableSmartTool/);
+
+    const badUtilityDock = structuredClone(titledManifest) as Record<string, unknown>;
+    (badUtilityDock.uiTheme as Record<string, unknown>).simHudUtilityDock = 'none';
+    expect(() => validateGameManifest(badUtilityDock)).toThrow(/simHudUtilityDock/);
+
     // Audio entries require valid kind and at least one format URL
     const validOgg = createValidManifest();
     (validOgg.audio as Record<string, unknown>).bgm_main = { kind: 'bgm', ogg: '/audio/main.ogg' };
@@ -231,5 +251,55 @@ describe('validateGameManifest', () => {
     const badAudioKind = createValidManifest();
     (badAudioKind.audio as Record<string, unknown>).bad = { kind: 'ambient', ogg: '/a.ogg' };
     expect(() => validateGameManifest(badAudioKind)).toThrow(/kind must be/);
+
+    // Slotted inventory, items catalog, and startingSlots validation
+    const slottedManifest = structuredClone(titledManifest) as Record<string, unknown>;
+    const slottedSim = slottedManifest.simulation as Record<string, unknown>;
+    slottedSim.inventory = { slots: 32, hotbarSlots: 8, defaultMaxStack: 99 };
+    slottedSim.items = {
+      tool_hoe: { id: 'tool_hoe', nameKey: 'tool_hoe', category: 'tool', toolKind: 'hoe', locked: true },
+      onion_seed: { id: 'onion_seed', nameKey: 'seed_onion', category: 'seed', cropId: 'onion' },
+    };
+    slottedSim.startingSlots = [
+      { slot: 0, itemId: 'tool_hoe', quantity: 1 },
+      { slot: 3, itemId: 'onion_seed', quantity: 6 },
+    ];
+    expect(validateGameManifest(slottedManifest).simulation?.inventory?.slots).toBe(32);
+
+    const badSlotBounds = structuredClone(slottedManifest) as Record<string, unknown>;
+    ((badSlotBounds.simulation as Record<string, unknown>).startingSlots as Array<Record<string, unknown>>)[0]!.slot = 32;
+    expect(() => validateGameManifest(badSlotBounds)).toThrow(/startingSlots\[0\]\.slot/);
+
+    const badItemCrop = structuredClone(slottedManifest) as Record<string, unknown>;
+    (((badItemCrop.simulation as Record<string, unknown>).items as Record<string, Record<string, unknown>>).onion_seed)!.cropId = 'ghost_crop';
+    expect(() => validateGameManifest(badItemCrop)).toThrow(/cropId "ghost_crop"/);
+
+    // Pickaxe tool and destructible obstacle definitions + palette validation
+    const obsManifest = structuredClone(slottedManifest) as Record<string, unknown>;
+    const obsSim = obsManifest.simulation as Record<string, unknown>;
+    (obsSim.items as Record<string, unknown>).tool_pickaxe = {
+      id: 'tool_pickaxe',
+      nameKey: 'tool_pickaxe',
+      category: 'tool',
+      toolKind: 'pickaxe',
+      locked: true,
+    };
+    obsSim.obstaclePalette = ['bush_01'];
+    obsSim.obstacles = {
+      bush_01: {
+        id: 'bush_01',
+        nameKey: 'obs_bush',
+        modelUrl: '/assets/models/bush_01.glb',
+        maxHp: 30,
+        damagePerHit: 10,
+        staminaCost: 2,
+        requiredTool: 'pickaxe',
+      },
+    };
+    expect(validateGameManifest(obsManifest).simulation?.obstaclePalette).toEqual(['bush_01']);
+
+    const badPaletteManifest = structuredClone(obsManifest) as Record<string, unknown>;
+    (badPaletteManifest.simulation as Record<string, unknown>).obstaclePalette = ['missing_rock'];
+    expect(() => validateGameManifest(badPaletteManifest)).toThrow(/missing_rock/);
   });
 });

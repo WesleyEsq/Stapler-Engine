@@ -54,7 +54,12 @@ def process_recipe(recipe_path: Path) -> None:
         raise FileNotFoundError(f"Source directory not found: {source_root}")
 
     for asset in recipe.get("assets", []):
-        src = source_root / asset["source"]
+        asset_root = (
+            (base_dir / asset["sourceDir"]).resolve()
+            if asset.get("sourceDir")
+            else source_root
+        )
+        src = asset_root / asset["source"]
         dst = (base_dir / asset["out"]).resolve()
         dst.parent.mkdir(parents=True, exist_ok=True)
         mode = asset.get("mode", "copy")

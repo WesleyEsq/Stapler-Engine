@@ -267,6 +267,20 @@ export class EngineApp {
             onSelectTool: (tool) => {
               this.selectSimulationTool(tool);
             },
+            onSelectSlot: (slotIndex) => {
+              this.selectSimulationSlot(slotIndex);
+            },
+            onToggleZoneMode: () => {
+              this.toggleZoneMode();
+            },
+            onClickInventorySlot: (slotIndex, button) => {
+              this.simulation?.clickInventorySlot(slotIndex, button);
+              this.syncSimulationHud();
+            },
+            onCancelHeldItem: () => {
+              this.simulation?.returnHeldItem();
+              this.syncSimulationHud();
+            },
             onSelectCrop: (cropId) => {
               this.simulation?.setActiveCropId(cropId);
               this.syncSimulationHud();
@@ -277,6 +291,10 @@ export class EngineApp {
               if (res.ok) {
                 this.ui?.simulationHud?.showToast(
                   `${this.i18n.getUi('toast_bought_seeds', 'Bought seeds')} (-${res.cost}g)`,
+                );
+              } else if (res.reason === 'inventory_full') {
+                this.ui?.simulationHud?.showToast(
+                  this.i18n.getUi('toast_inventory_full', 'Bag is full!'),
                 );
               } else {
                 this.ui?.simulationHud?.showToast(
@@ -295,7 +313,13 @@ export class EngineApp {
               this.syncSimulationHud();
             },
             onWithdrawSellBox: (itemId, qty) => {
-              this.simulation?.withdrawFromSellBox(itemId, qty);
+              if (!this.simulation) return;
+              const hadItems = this.simulation.getSellBoxCount(itemId) > 0;
+              if (!this.simulation.withdrawFromSellBox(itemId, qty) && hadItems) {
+                this.ui?.simulationHud?.showToast(
+                  this.i18n.getUi('toast_inventory_full', 'Bag is full!'),
+                );
+              }
               this.syncSimulationHud();
             },
             onEndDay: () => {
@@ -322,6 +346,10 @@ export class EngineApp {
                 if (parsed.initialWeeds) {
                   this.simulation.bindInitialWeeds(parsed.width, parsed.height, parsed.initialWeeds);
                 }
+                if (parsed.initialObstacles) {
+                  this.simulation.bindInitialObstacles(parsed.width, parsed.height, parsed.initialObstacles);
+                }
+                this.syncAllTileObstaclesToNavGrid(active);
               }
               this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
               this.farmGridRenderer?.sync(this.simulation.grid);
@@ -411,6 +439,9 @@ export class EngineApp {
     });
 
     window.addEventListener('keydown', this.onGlobalKeyDown);
+    this.viewport.renderer.domElement.addEventListener('wheel', this.onCanvasWheel, {
+      passive: true,
+    });
 
     // 5. Enter Title Screen (if configured) or initial environment, then start main loop
     if (this.manifest.titleScreen) {
@@ -690,6 +721,7 @@ export class EngineApp {
   async openPauseMenu(): Promise<void> {
     const mode = this.fsm.getMode();
     if (!this.ui || (mode !== 'EXPLORE' && mode !== 'DIALOGUE')) return;
+    this.simulation?.returnHeldItem();
     this.pauseReturnMode = mode;
     if (mode === 'EXPLORE') {
       this.sceneManager?.getActive()?.mover.setEnabled(false, { snapToIdle: false });
@@ -831,6 +863,7 @@ export class EngineApp {
       this.rafId = null;
     }
     window.removeEventListener('keydown', this.onGlobalKeyDown);
+    this.viewport.renderer.domElement.removeEventListener('wheel', this.onCanvasWheel);
     this.sceneManager?.unloadCurrent();
     this.ui?.dispose();
     this.audio.dispose();
@@ -975,10 +1008,14 @@ export class EngineApp {
         }
         return;
       }
-      if (mode === 'EXPLORE' && this.simulation?.getActiveTool() === 'zone') {
+      if (mode === 'EXPLORE' && (this.simulation?.isZoneMode() || this.simulation?.getActiveTool() === 'zone')) {
         e.preventDefault();
         e.stopImmediatePropagation();
-        this.selectSimulationTool('smart');
+        if (this.simulation.usesSlottedHotbar()) {
+          this.setZoneModeEnabled(false);
+        } else {
+          this.selectSimulationTool(this.simulation.getDefaultTool());
+        }
         return;
       }
       if (mode === 'EXPLORE' || mode === 'DIALOGUE') {
@@ -996,18 +1033,43 @@ export class EngineApp {
     }
 
     if (mode === 'EXPLORE' && this.simulation && this.ui?.simulationHud && !e.repeat) {
-      const toolByKey: Record<string, 'smart' | 'hoe' | 'seed' | 'water' | 'harvest' | 'zone'> = {
-        Digit1: 'smart',
-        Digit2: 'hoe',
-        Digit3: 'seed',
-        Digit4: 'water',
-        Digit5: 'harvest',
-        ...(this.simulation.isZoningEnabled() ? { Digit6: 'zone', KeyZ: 'zone' } : {}),
-      };
-      const selectedTool = toolByKey[e.code];
-      if (selectedTool) {
-        this.selectSimulationTool(selectedTool);
-        return;
+      if (this.simulation.usesSlottedHotbar()) {
+        if (e.code.startsWith('Digit')) {
+          const digit = Number(e.code.slice(5));
+          if (Number.isInteger(digit) && digit >= 1 && digit <= this.simulation.getHotbarSlotsCount()) {
+            this.selectSimulationSlot(digit - 1);
+            return;
+          }
+        }
+        if (e.code === 'KeyZ' && this.simulation.isZoningEnabled()) {
+          e.preventDefault();
+          this.toggleZoneMode();
+          return;
+        }
+      } else {
+        const smartEnabled = this.simulation.isSmartToolEnabled();
+        const toolByKey: Record<string, 'smart' | 'hoe' | 'seed' | 'water' | 'harvest' | 'zone'> =
+          smartEnabled
+            ? {
+                Digit1: 'smart',
+                Digit2: 'hoe',
+                Digit3: 'seed',
+                Digit4: 'water',
+                Digit5: 'harvest',
+                ...(this.simulation.isZoningEnabled() ? { Digit6: 'zone', KeyZ: 'zone' } : {}),
+              }
+            : {
+                Digit1: 'hoe',
+                Digit2: 'seed',
+                Digit3: 'water',
+                Digit4: 'harvest',
+                ...(this.simulation.isZoningEnabled() ? { Digit5: 'zone', KeyZ: 'zone' } : {}),
+              };
+        const selectedTool = toolByKey[e.code];
+        if (selectedTool) {
+          this.selectSimulationTool(selectedTool);
+          return;
+        }
       }
       if (e.code === 'KeyI' && this.ui.simulationHud.getActiveModal() !== 'settlement') {
         e.preventDefault();
@@ -1035,13 +1097,34 @@ export class EngineApp {
     }
   };
 
+  private syncAllTileObstaclesToNavGrid(
+    active: import('./SceneManager').ActiveSceneRuntime,
+  ): void {
+    if (!this.simulation) return;
+    const { parsed, navGrid } = active.builtMap;
+    for (let row = 0; row < parsed.height; row += 1) {
+      for (let col = 0; col < parsed.width; col += 1) {
+        const baseBlocked = (parsed.collisionFlags[row * parsed.width + col] ?? 0) !== 0;
+        const simBlocked = this.simulation.isTileWalkBlocked(col, row);
+        navGrid.setTileBlocked(col, row, baseBlocked || simBlocked);
+      }
+    }
+  }
+
   private async attachFarmGridRenderer(
     active: import('./SceneManager').ActiveSceneRuntime,
   ): Promise<void> {
     if (!this.simulation) return;
     const { parsed, navGrid } = active.builtMap;
     const zoningCfg = this.simulation.config.zoning;
-    if (!parsed.farmableTiles && !parsed.initialWeeds && !zoningCfg?.enabled) return;
+    if (
+      !parsed.farmableTiles &&
+      !parsed.initialWeeds &&
+      !parsed.initialObstacles &&
+      !zoningCfg?.enabled
+    ) {
+      return;
+    }
 
     if (parsed.farmableTiles) {
       this.simulation.bindFarmableGrid(parsed.width, parsed.height, parsed.farmableTiles);
@@ -1063,16 +1146,69 @@ export class EngineApp {
     if (parsed.initialWeeds) {
       this.simulation.bindInitialWeeds(parsed.width, parsed.height, parsed.initialWeeds);
     }
+    if (parsed.initialObstacles) {
+      this.simulation.bindInitialObstacles(parsed.width, parsed.height, parsed.initialObstacles);
+    }
+    this.syncAllTileObstaclesToNavGrid(active);
     this.farmGridRenderer = new FarmGridRenderer({
       assets: this.assets,
       svgLoader: this.svgLoader,
+      propLoader: this.propLoader,
       sprites: this.manifest.sprites,
       crops: this.simulation.config.crops,
+      obstacles: this.simulation.config.obstacles,
       weedSpriteId: this.simulation.config.weedSpriteId,
     });
-    await this.farmGridRenderer.preloadCropTextures();
+    await Promise.all([
+      this.farmGridRenderer.preloadCropTextures(),
+      this.farmGridRenderer.preloadObstacleModels(),
+    ]);
+    this.farmGridRenderer.setActiveTool(this.simulation.getActiveTool());
     this.farmGridRenderer.sync(this.simulation.grid);
     active.sceneRoot.add(this.farmGridRenderer.group);
+  }
+
+  private readonly onCanvasWheel = (e: WheelEvent): void => {
+    if (this.fsm.getMode() !== 'EXPLORE') return;
+    if (!this.simulation?.usesSlottedHotbar()) return;
+    if (this.ui?.simulationHud?.isBlockingGameplay()) return;
+    if (Math.abs(e.deltaY) < 1 && Math.abs(e.deltaX) < 1) return;
+    const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    this.simulation.cycleHotbarSlot(delta > 0 ? 1 : -1);
+    this.zoneDrag = null;
+    this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
+    this.syncSimulationHud();
+  };
+
+  private selectSimulationSlot(slotIndex: number): void {
+    if (!this.simulation) return;
+    this.simulation.setActiveSlotIndex(slotIndex);
+    this.zoneDrag = null;
+    this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
+    this.syncSimulationHud();
+  }
+
+  private toggleZoneMode(): void {
+    if (!this.simulation) return;
+    this.setZoneModeEnabled(!this.simulation.isZoneMode());
+  }
+
+  private setZoneModeEnabled(enabled: boolean): void {
+    if (!this.simulation) return;
+    this.simulation.setZoneMode(enabled);
+    if (!this.simulation.isZoneMode()) {
+      this.zoneDrag = null;
+      this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
+    } else {
+      this.farmGridRenderer?.setHoveredTile(null, null);
+      this.ui?.simulationHud?.showToast(
+        this.i18n.getUi(
+          'toast_zone_hint',
+          'Zone Mode: Left-drag to add farmland · Right-drag to remove',
+        ),
+      );
+    }
+    this.syncSimulationHud();
   }
 
   private selectSimulationTool(tool: import('../types/contracts').FarmToolKind): void {
@@ -1127,7 +1263,8 @@ export class EngineApp {
     if (
       tile &&
       (this.simulation.grid.isFarmable(tile.col, tile.row) ||
-        this.simulation.grid.hasWeed(tile.col, tile.row))
+        this.simulation.grid.hasWeed(tile.col, tile.row) ||
+        this.simulation.grid.hasObstacle(tile.col, tile.row))
     ) {
       this.farmGridRenderer.setHoveredTile(tile.col, tile.row);
     } else {
@@ -1189,15 +1326,35 @@ export class EngineApp {
     }
     this.syncSimulationHud();
 
+    const centerCol = (drag.startCol + endCol) / 2;
+    const centerRow = (drag.startRow + endRow) / 2;
     if (res.changed > 0) {
       const msg =
         drag.mode === 'add'
           ? `${this.i18n.getUi('toast_zoned_add', 'Zoned farmland')}: +${res.changed}`
           : `${this.i18n.getUi('toast_zoned_remove', 'Removed farmland')}: -${res.changed}`;
-      this.ui?.simulationHud?.showToast(msg);
+      this.showTileFeedback(
+        centerCol,
+        centerRow,
+        msg,
+        drag.mode === 'add' ? 'good' : 'info',
+        0.55,
+      );
+    } else if (drag.mode === 'add' && res.skippedBlocked > 0) {
+      this.showTileFeedback(
+        centerCol,
+        centerRow,
+        this.i18n.getUi('toast_zone_blocked', 'Clear weeds & obstacles before zoning!'),
+        'warn',
+        0.55,
+      );
     } else if (drag.mode === 'remove' && res.skippedCrops > 0) {
-      this.ui?.simulationHud?.showToast(
+      this.showTileFeedback(
+        centerCol,
+        centerRow,
         this.i18n.getUi('toast_zone_has_crop', 'Harvest crops before removing a farm plot.'),
+        'warn',
+        0.55,
       );
     }
   }
@@ -1215,7 +1372,8 @@ export class EngineApp {
 
     const canTargetTile =
       this.simulation.grid.isFarmable(tile.col, tile.row) ||
-      this.simulation.grid.hasWeed(tile.col, tile.row);
+      this.simulation.grid.hasWeed(tile.col, tile.row) ||
+      this.simulation.grid.hasObstacle(tile.col, tile.row);
     const center = { x: tile.col + 0.5, z: tile.row + 0.5 };
     const reach = isDirectAction ? 2.15 : 1.85;
     if (canTargetTile && Math.hypot(center.x - playerPos.x, center.z - playerPos.z) <= reach) {
@@ -1250,12 +1408,17 @@ export class EngineApp {
         row: Math.floor(playerPos.z + facingVec.z * 0.8),
       },
       {
+        col: Math.floor(playerPos.x + facingVec.x * 1.15),
+        row: Math.floor(playerPos.z + facingVec.z * 1.15),
+      },
+      {
         col: Math.floor(playerPos.x),
         row: Math.floor(playerPos.z),
       },
     ];
     for (const c of candidates) {
       if (
+        this.simulation.grid.hasObstacle(c.col, c.row) ||
         this.simulation.grid.hasWeed(c.col, c.row) ||
         this.simulation.grid.isFarmable(c.col, c.row)
       ) {
@@ -1273,18 +1436,42 @@ export class EngineApp {
     this.syncSimulationHud();
 
     if (res.ok) {
-      if (res.action === 'clear_weed') {
+      if (res.action === 'clear_weed' || res.action === 'break_obstacle') {
         this.playerSprite?.playOneShotAnimation('attack_01');
+        const active = this.sceneManager?.getActive();
+        if (active) {
+          const { parsed, navGrid } = active.builtMap;
+          const idx = row * parsed.width + col;
+          const baseBlocked = (parsed.collisionFlags[idx] ?? 0) !== 0;
+          navGrid.setTileBlocked(
+            col,
+            row,
+            baseBlocked || this.simulation.isTileWalkBlocked(col, row),
+          );
+        }
+        if (res.action === 'break_obstacle' && res.obstacleId) {
+          const def = this.simulation.config.obstacles?.[res.obstacleId];
+          const label = def ? this.i18n.getUi(def.nameKey, res.obstacleId) : res.obstacleId;
+          this.showTileFeedback(
+            col,
+            row,
+            `${label} ${this.i18n.getUi('toast_obstacle_cleared', 'cleared!')}`,
+            'good',
+          );
+        }
+      } else if (res.action === 'hit_obstacle') {
+        this.playerSprite?.playOneShotAnimation('attack_01');
+        this.farmGridRenderer?.triggerObstacleHit(col, row);
       } else if (res.action === 'harvest' && res.itemId) {
         const crop = this.simulation.findCropByProduce(res.itemId);
         const name = crop ? this.i18n.getUi(crop.nameKey, crop.id) : res.itemId;
-        this.ui?.simulationHud?.showToast(`+${res.quantity ?? 1} ${name}`);
+        this.showTileFeedback(col, row, `+${res.quantity ?? 1} ${name}`, 'good');
       } else if (res.action === 'seed') {
-        this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_planted', 'Planted seed'));
+        this.showTileFeedback(col, row, this.i18n.getUi('toast_planted', 'Planted seed'), 'good', 0.65);
       } else if (res.action === 'water') {
-        this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_watered', 'Watered plot'));
+        this.showTileFeedback(col, row, this.i18n.getUi('toast_watered', 'Watered plot'), 'info', 0.65);
       } else if (res.action === 'hoe') {
-        this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_tilled', 'Tilled soil'));
+        this.showTileFeedback(col, row, this.i18n.getUi('toast_tilled', 'Tilled soil'), 'info', 0.65);
       }
       this.bus.emit('sim:updated', {
         day: this.simulation.getDay(),
@@ -1292,11 +1479,75 @@ export class EngineApp {
         money: this.simulation.getMoney(),
         stamina: this.simulation.getStamina(),
       });
+    } else if (res.reason === 'wrong_tool') {
+      if (res.requiredTool === 'pickaxe') {
+        this.showTileFeedback(
+          col,
+          row,
+          this.i18n.getUi('toast_use_pickaxe', 'Switch to the Pickaxe to clear this!'),
+          'warn',
+        );
+      } else if (res.requiredTool === 'hoe') {
+        this.showTileFeedback(
+          col,
+          row,
+          this.i18n.getUi('toast_use_hoe', 'Use the Hoe to clear this!'),
+          'warn',
+        );
+      } else {
+        this.showTileFeedback(
+          col,
+          row,
+          this.i18n.getUi('toast_use_sickle', 'Use the Sickle to clear this!'),
+          'warn',
+        );
+      }
     } else if (res.reason === 'low_stamina') {
-      this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_low_stamina', 'Not enough stamina! Sleep at the Barn.'));
+      this.showTileFeedback(
+        col,
+        row,
+        this.i18n.getUi('toast_low_stamina', 'Not enough stamina! Sleep at the Barn.'),
+        'warn',
+      );
     } else if (res.reason === 'no_seeds') {
-      this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_no_seeds', 'Out of seeds! Buy more in Market [M].'));
+      this.showTileFeedback(
+        col,
+        row,
+        this.i18n.getUi('toast_no_seeds', 'Out of seeds! Buy more in Market [M].'),
+        'warn',
+      );
+    } else if (res.reason === 'inventory_full') {
+      this.showTileFeedback(
+        col,
+        row,
+        this.i18n.getUi('toast_inventory_full', 'Bag is full!'),
+        'warn',
+      );
     }
+  }
+
+  private showTileFeedback(
+    col: number,
+    row: number,
+    message: string,
+    tone: 'info' | 'warn' | 'good' = 'info',
+    worldY = 0.95,
+  ): void {
+    const hud = this.ui?.simulationHud;
+    if (!hud) return;
+    const active = this.sceneManager?.getActive();
+    const canvas = this.viewport?.renderer.domElement;
+    if (!active || !canvas) {
+      hud.showToast(message);
+      return;
+    }
+    const worldPos = new THREE.Vector3(col + 0.5, worldY, row + 0.5);
+    worldPos.project(active.fixedCamera.camera);
+    const canvasRect = canvas.getBoundingClientRect();
+    const hudRect = hud.element.getBoundingClientRect();
+    const screenX = (worldPos.x * 0.5 + 0.5) * canvasRect.width + (canvasRect.left - hudRect.left);
+    const screenY = (-worldPos.y * 0.5 + 0.5) * canvasRect.height + (canvasRect.top - hudRect.top);
+    hud.showFloatingMessage(message, screenX, screenY, tone);
   }
 
   private triggerEndOfDay(): void {
@@ -1326,6 +1577,7 @@ export class EngineApp {
 
   private syncSimulationHud(): void {
     if (!this.simulation || !this.ui?.simulationHud) return;
+    this.farmGridRenderer?.setActiveTool(this.simulation.getActiveTool());
     const activeEnv = this.sceneManager?.getActive()?.envConfig;
     const modalBlocking = this.ui.simulationHud.isBlockingGameplay();
     this.ui.simulationHud.update({
@@ -1340,12 +1592,26 @@ export class EngineApp {
       currentQuota: this.simulation.getCurrentQuota(),
       stamina: this.simulation.getStamina(),
       maxStamina: this.simulation.getMaxStamina(),
+      health: this.simulation.getHealth(),
+      maxHealth: this.simulation.getMaxHealth(),
       activeTool: this.simulation.getActiveTool(),
       activeCropId: this.simulation.getActiveCropId(),
+      smartToolEnabled: this.simulation.isSmartToolEnabled(),
       zoningEnabled: this.simulation.isZoningEnabled(),
       zonedPlotCount: this.simulation.grid.getZonedCount(),
       crops: this.simulation.config.crops,
       inventory: this.simulation.getInventoryMap(),
+      ...(this.simulation.usesSlottedHotbar()
+        ? {
+            slots: this.simulation.getInventorySlots(),
+            hotbarSlots: this.simulation.getHotbarSlotsCount(),
+            activeSlotIndex: this.simulation.getActiveSlotIndex(),
+            zoneMode: this.simulation.isZoneMode(),
+            items: this.simulation.getItemsCatalog(),
+            heldItem: this.simulation.getHeldItem(),
+            inventoryRevision: this.simulation.getInventoryRevision(),
+          }
+        : {}),
       sellBox: this.simulation.getSellBoxMap(),
       marketEntries: this.simulation.getMarketEntries(),
       sellBoxEstimatedPayout: this.simulation.estimateSellBoxPayout(),

@@ -22,4 +22,5 @@ Both raw source packs (`asset-src/`) and converted third-party outputs (`public/
 
 ## UI & Pixel Fonts
 
-+ **Cup Nooble** — Sprout Lands UI Pack - Premium pack (9-slice parchment panels, wooden/green pixel buttons, gold coin icon, radial stamina gauge, pixel mouse cursor, and pixel bitmap `.ttf` fonts; commercial & non-commercial game use with edits allowed, credit required, no AI training, no NFTs, no standalone pack redistribution — see [sprout-lands-ui-LICENSE.txt](./docs/credits/sprout-lands-ui-LICENSE.txt)).
++ **Cup Nooble** — Sprout Lands UI Pack - Premium pack (9-slice parchment panels, wooden/green pixel buttons, gold coin icon, pause UI icon, radial stamina gauge, and pixel mouse cursor; commercial & non-commercial game use with edits allowed, credit required, no AI training, no NFTs, no standalone pack redistribution — see [sprout-lands-ui-LICENSE.txt](./docs/credits/sprout-lands-ui-LICENSE.txt)).
++ **gandalfhardcore** — 16x16 Pixel Art Item Icons (chunky 16×16 tool, seed, water, harvest, zone, bag, and coin icons; free & commercial game use with edits allowed, no standalone redistribution — see [gandalfhardcore-items-LICENSE.txt](./docs/credits/gandalfhardcore-items-LICENSE.txt) and [gandalfhardcore-items-author.txt](./docs/credits/gandalfhardcore-items-author.txt)).

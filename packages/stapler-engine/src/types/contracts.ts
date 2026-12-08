@@ -4,7 +4,7 @@ export type ControlMode = 'point_and_click' | 'direct_action';
 
 export type PauseMenuLayout = 'tabs' | 'hierarchical';
 
-export type SimHudLayout = 'classic' | 'top_icons';
+export type SimHudLayout = 'classic' | 'top_icons' | 'bottom_hotbar';
 
 export type TitleBackdropKind = 'scene' | 'image' | 'color';
 
@@ -281,6 +281,8 @@ export interface ParsedTiledMap {
   farmableTiles?: Uint8Array;
   /** Optional row-major initial clearable weed variants (length = width * height); 0 = none, 1..N = variant. */
   initialWeeds?: Uint8Array;
+  /** Optional row-major initial destructible obstacle indices (1-based into simulation.obstaclePalette). */
+  initialObstacles?: Uint8Array;
   walls: WallConfig;
   wallTextureId?: string;
   floorPrimaryColor?: string;
@@ -331,7 +333,75 @@ export interface LocaleBundle {
   lines: Record<string, string>;
 }
 
-export type FarmToolKind = 'smart' | 'hoe' | 'seed' | 'water' | 'harvest' | 'zone';
+export type FarmToolKind = 'smart' | 'hoe' | 'seed' | 'water' | 'harvest' | 'pickaxe' | 'zone';
+
+export type ObstacleToolKind = 'pickaxe' | 'hoe' | 'harvest';
+
+export interface ObstacleDefinition {
+  id: string;
+  nameKey: string;
+  modelUrl: string;
+  scale?: number;
+  maxHp: number;
+  damagePerHit?: number;
+  staminaCost: number;
+  requiredTool?: ObstacleToolKind;
+}
+
+export interface ObstacleTileState {
+  col: number;
+  row: number;
+  obstacleId: string;
+  hp: number;
+  maxHp: number;
+}
+
+export type ItemCategory =
+  | 'tool'
+  | 'seed'
+  | 'produce'
+  | 'weapon'
+  | 'placeable'
+  | 'consumable'
+  | 'material';
+
+export interface ItemDefinition {
+  id: string;
+  nameKey: string;
+  descriptionKey?: string;
+  category: ItemCategory;
+  /** Optional pixel-art icon URL rendered inside hotbar & bag slots. */
+  iconUrl?: string;
+  /** Maximum stack size per slot (defaults to 1 for tools/weapons, or inventory.defaultMaxStack for stackables). */
+  maxStack?: number;
+  /** When category === 'tool', which farming/utility action this item performs. */
+  toolKind?: Exclude<FarmToolKind, 'seed'>;
+  /** When category === 'seed', CropDefinition ID planted on use. */
+  cropId?: string;
+  /** Prevents discarding/trashing starter tools while allowing slot rearrangement. */
+  locked?: boolean;
+}
+
+export interface InventorySlot {
+  itemId: string;
+  quantity: number;
+}
+
+export interface InventoryConfig {
+  /** Total bag slot count (default 32 = 4 rows x 8 columns). */
+  slots: number;
+  /** Row-0 hotbar slot count (default 8). */
+  hotbarSlots: number;
+  /** Default stack size for stackable items when ItemDefinition.maxStack is omitted (default 99). */
+  defaultMaxStack?: number;
+}
+
+export interface StartingInventorySlotSpec {
+  /** Optional 0-based slot index; when omitted, inserted into the first available slot. */
+  slot?: number;
+  itemId: string;
+  quantity: number;
+}
 
 export interface FarmZoningConfig {
   /** Enables player-driven click-and-drag arable land zoning on the meadow grid. */
@@ -366,6 +436,8 @@ export interface SimulationConfig {
   startingMoney: number;
   maxStamina: number;
   startingStamina: number;
+  maxHealth?: number;
+  startingHealth?: number;
   /**
    * When `false`, skips monthly quota deductions and foreclosure auction checks.
    * Defaults to `true` when `monthlyQuotaBase > 0`, or `false` when omitted/0.
@@ -382,9 +454,25 @@ export interface SimulationConfig {
   };
   /** Optional sprite ID from `manifest.sprites` rendered as standing cutout weeds/clutter. */
   weedSpriteId?: string;
+  /** Optional declarative multi-hit destructible 3D obstacles (bushes, rocks, stumps). */
+  obstacles?: Record<string, ObstacleDefinition>;
+  /** 1-based mapping from Tiled `obstacles` layer cell values (1..N) to `obstacles` keys. */
+  obstaclePalette?: string[];
+  /**
+   * When `false`, disables the context-sensitive `'smart'` (Auto) tool, defaults to `'hoe'`,
+   * and binds number hotkeys directly to `1=Hoe, 2=Seeds, 3=Water, 4=Harvest, 5/Z=Zone`.
+   * Defaults to `true` when omitted.
+   */
+  enableSmartTool?: boolean;
   /** Optional player-driven arable land zoning rules. */
   zoning?: FarmZoningConfig;
+  /** Optional 32-slot / hotbar inventory configuration (defaults to 32 slots, 8 hotbar slots). */
+  inventory?: InventoryConfig;
+  /** Optional declarative item catalog used by the slotted bag, hotbar, and direct seed use. */
+  items?: Record<string, ItemDefinition>;
   startingInventory: Record<string, number>;
+  /** Optional explicit initial slot assignments (e.g. tools in slots 0..2, seeds in slot 3). */
+  startingSlots?: StartingInventorySlotSpec[];
   crops: Record<string, CropDefinition>;
   defaultCropId?: string;
   rngSeed?: number;
@@ -446,6 +534,7 @@ export interface SimulationSnapshot {
   dayElapsedSeconds: number;
   money: number;
   stamina: number;
+  health?: number;
   monthEarnings: number;
   currentQuota: number;
   totalSoldCount: number;
@@ -454,10 +543,15 @@ export interface SimulationSnapshot {
   activeTool: FarmToolKind;
   activeCropId: string;
   inventory: Record<string, number>;
+  slots?: Array<InventorySlot | null>;
+  activeSlotIndex?: number;
+  zoneMode?: boolean;
   sellBox: Record<string, number>;
   plots: FarmPlotState[];
   weeds?: WeedTileState[];
   weedsCleared?: number;
+  obstacles?: ObstacleTileState[];
+  obstaclesCleared?: number;
   marketRngState: number;
   marketPrices: Record<string, MarketPriceEntry>;
 }
@@ -579,11 +673,33 @@ export interface UiStaminaGaugeSpec {
   displaySize?: number;
 }
 
+export interface UiStaminaBarSpec {
+  /** 9-slice sprite for the recessed stamina bar track/frame. */
+  track: UiNineSliceSpec;
+  /** 9-slice sprite for the filled portion of the stamina bar. */
+  fill: UiNineSliceSpec;
+  /** Optional crisp pixel icon shown beside the stamina bar. */
+  iconUrl?: string;
+}
+
 export interface UiCursorSpec {
   /** Public URL to a custom mouse cursor PNG (recommended `<= 32x32`). */
   url: string;
   /** Cursor hotspot `[x, y]` in pixels (default `[0, 0]`). */
   hotspot?: [number, number];
+}
+
+export interface UiHudIconsConfig {
+  smart?: string;
+  hoe?: string;
+  seed?: string;
+  water?: string;
+  harvest?: string;
+  pickaxe?: string;
+  zone?: string;
+  inventory?: string;
+  market?: string;
+  pause?: string;
 }
 
 export interface UiSpritesConfig {
@@ -603,12 +719,22 @@ export interface UiSpritesConfig {
   slotActive?: UiNineSliceSpec;
   /** 9-slice sprite for dialogue boxes, interaction prompts, and HUD toasts. */
   dialogueBox?: UiNineSliceSpec;
+  /** Optional 9-slice frame wrapping the Simulation HUD daylight sky window. */
+  hudDialFrame?: UiNineSliceSpec;
   /** Optional crisp pixel icon shown beside currency amounts in Simulation HUD. */
   coinIconUrl?: string;
   /** Optional horizontal sprite strip for radial/stepped stamina indicator in Simulation HUD. */
   staminaGauge?: UiStaminaGaugeSpec;
+  /** Optional 9-slice horizontal stamina progress bar (preferred over `staminaGauge` when both are set). */
+  staminaBar?: UiStaminaBarSpec;
+  /** Optional 9-slice horizontal health progress bar rendered beside/above the stamina bar. */
+  healthBar?: UiStaminaBarSpec;
   /** Optional custom pixel-art cursor for canvas and UI overlay. */
   cursor?: UiCursorSpec;
+  /** Optional custom image URLs for Simulation HUD tool & utility icons. */
+  hudIcons?: UiHudIconsConfig;
+  /** Whether `hudIcons` render with nearest-neighbor pixel art filtering (default `true`). */
+  hudIconsPixelArt?: boolean;
 }
 
 export interface UiThemeConfig {
@@ -662,6 +788,8 @@ export interface UiThemeConfig {
   pixelArtUi?: boolean;
   pauseMenuLayout?: PauseMenuLayout;
   simHudLayout?: SimHudLayout;
+  /** When `false`, hides the top-right utility dock buttons (`Bag`, `Market`, `Pause`); keyboard shortcuts still work. */
+  simHudUtilityDock?: boolean;
   pauseBackdrop?: string;
   pausePanelBackground?: string;
   pausePanelTextColor?: string;

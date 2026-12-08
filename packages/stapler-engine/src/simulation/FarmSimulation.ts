@@ -3,32 +3,68 @@ import type {
   DaySettlementItem,
   DaySettlementReport,
   FarmToolKind,
+  InventorySlot,
+  ItemDefinition,
   MarketPriceEntry,
   SimulationConfig,
   SimulationSnapshot,
 } from '../types/contracts';
 import { FarmGrid, type FarmPlotMutationReason, type ZoneRectResult } from './FarmGrid';
+import { Inventory } from './Inventory';
 import { MarketBoard } from './MarketBoard';
 
 export type PlotActionReason =
   | FarmPlotMutationReason
   | 'low_stamina'
   | 'no_seeds'
+  | 'inventory_full'
+  | 'wrong_tool'
   | 'run_ended';
 
 export interface PlotActionResult {
   ok: boolean;
-  action?: Exclude<FarmToolKind, 'smart' | 'zone'> | 'clear_weed';
+  action?: Exclude<FarmToolKind, 'smart' | 'zone'> | 'clear_weed' | 'hit_obstacle' | 'break_obstacle';
   reason?: PlotActionReason;
   itemId?: string;
   quantity?: number;
   staminaSpent?: number;
+  obstacleId?: string;
+  hp?: number;
+  maxHp?: number;
+  requiredTool?: 'pickaxe' | 'hoe' | 'harvest';
 }
 
 export interface PurchaseResult {
   ok: boolean;
-  reason?: 'unknown_crop' | 'invalid_quantity' | 'insufficient_funds' | 'run_ended';
+  reason?:
+    | 'unknown_crop'
+    | 'invalid_quantity'
+    | 'insufficient_funds'
+    | 'inventory_full'
+    | 'run_ended';
   cost: number;
+}
+
+function buildItemsCatalog(config: SimulationConfig): Record<string, ItemDefinition> {
+  const catalog: Record<string, ItemDefinition> = { ...(config.items ?? {}) };
+  for (const crop of Object.values(config.crops)) {
+    if (!catalog[crop.seedItemId]) {
+      catalog[crop.seedItemId] = {
+        id: crop.seedItemId,
+        nameKey: crop.seedNameKey,
+        category: 'seed',
+        cropId: crop.id,
+      };
+    }
+    if (!catalog[crop.produceItemId]) {
+      catalog[crop.produceItemId] = {
+        id: crop.produceItemId,
+        nameKey: crop.nameKey,
+        category: 'produce',
+      };
+    }
+  }
+  return catalog;
 }
 
 /**
@@ -39,26 +75,35 @@ export class FarmSimulation {
   readonly config: SimulationConfig;
   readonly grid: FarmGrid;
   readonly market: MarketBoard;
+  readonly bag: Inventory;
 
+  private itemsCatalog: Record<string, ItemDefinition>;
   private day = 1;
   private month = 1;
   private dayElapsedSeconds = 0;
   private money = 0;
   private stamina = 0;
+  private health = 100;
   private monthEarnings = 0;
   private currentQuota = 0;
   private totalSoldCount = 0;
   private weedsCleared = 0;
+  private obstaclesCleared = 0;
   private firstSaleCompleted = false;
   private runStatus: 'playing' | 'auction_lost' = 'playing';
   private activeTool: FarmToolKind = 'smart';
   private activeCropId = '';
-  private inventory = new Map<string, number>();
+  private zoneMode = false;
   private sellBox = new Map<string, number>();
   private lastReport: DaySettlementReport | null = null;
 
   constructor(config: SimulationConfig) {
     this.config = config;
+    this.itemsCatalog = buildItemsCatalog(config);
+    this.bag = new Inventory({
+      config: config.inventory,
+      items: this.itemsCatalog,
+    });
     this.grid = new FarmGrid(config.crops);
     this.market = new MarketBoard(config.crops, config.rngSeed ?? 1337);
     this.reset();
@@ -70,27 +115,56 @@ export class FarmSimulation {
     this.dayElapsedSeconds = 0;
     this.money = this.config.startingMoney;
     this.stamina = Math.min(this.config.maxStamina, this.config.startingStamina);
+    const maxHp = this.getMaxHealth();
+    this.health = Math.max(0, Math.min(maxHp, this.config.startingHealth ?? maxHp));
     this.monthEarnings = 0;
     this.currentQuota = this.isQuotaEnabled() ? (this.config.monthlyQuotaBase ?? 0) : 0;
     this.totalSoldCount = 0;
     this.weedsCleared = 0;
+    this.obstaclesCleared = 0;
     this.firstSaleCompleted = false;
     this.runStatus = 'playing';
-    this.activeTool = 'smart';
+    this.activeTool = this.getDefaultTool();
+    this.zoneMode = false;
     const firstCrop = Object.keys(this.config.crops)[0] ?? '';
     this.activeCropId =
       this.config.defaultCropId && this.config.crops[this.config.defaultCropId]
         ? this.config.defaultCropId
         : firstCrop;
-    this.inventory.clear();
-    for (const [itemId, qty] of Object.entries(this.config.startingInventory ?? {})) {
-      if (qty > 0) this.inventory.set(itemId, Math.floor(qty));
+    this.itemsCatalog = buildItemsCatalog(this.config);
+    this.bag.setItemsCatalog(this.itemsCatalog);
+    this.bag.clear();
+    if (this.config.startingSlots && this.config.startingSlots.length > 0) {
+      for (const entry of this.config.startingSlots) {
+        if (entry.quantity <= 0) continue;
+        if (entry.slot !== undefined) {
+          this.bag.setSlot(entry.slot, { itemId: entry.itemId, quantity: entry.quantity });
+        } else {
+          this.bag.addItem(entry.itemId, entry.quantity);
+        }
+      }
+    } else {
+      for (const [itemId, qty] of Object.entries(this.config.startingInventory ?? {})) {
+        if (qty > 0) this.bag.addItem(itemId, Math.floor(qty));
+      }
     }
     this.sellBox.clear();
     this.lastReport = null;
     this.grid.clear(this.isZoningEnabled());
     this.market.loadState(this.config.rngSeed ?? 1337, {});
     this.market.rollPrices();
+  }
+
+  usesSlottedHotbar(): boolean {
+    return Boolean(this.config.items || this.config.startingSlots || this.config.inventory);
+  }
+
+  isSmartToolEnabled(): boolean {
+    return this.config.enableSmartTool !== false;
+  }
+
+  getDefaultTool(): FarmToolKind {
+    return this.isSmartToolEnabled() ? 'smart' : 'hoe';
   }
 
   isZoningEnabled(): boolean {
@@ -113,7 +187,7 @@ export class FarmSimulation {
     mode: 'add' | 'remove',
   ): ZoneRectResult {
     if (!this.isZoningEnabled() || this.runStatus !== 'playing') {
-      return { changed: 0, skippedCrops: 0, capped: false };
+      return { changed: 0, skippedCrops: 0, skippedBlocked: 0, capped: false };
     }
     return this.grid.applyZoneRect(
       col0,
@@ -129,8 +203,26 @@ export class FarmSimulation {
     this.grid.bindInitialWeeds(width, height, initialWeeds);
   }
 
+  bindInitialObstacles(width: number, height: number, initialObstacles: Uint8Array): void {
+    this.grid.bindInitialObstacles(
+      width,
+      height,
+      initialObstacles,
+      this.config.obstaclePalette ?? [],
+      this.config.obstacles ?? {},
+    );
+  }
+
   getWeedsCleared(): number {
     return this.weedsCleared;
+  }
+
+  getObstaclesCleared(): number {
+    return this.obstaclesCleared;
+  }
+
+  isTileWalkBlocked(col: number, row: number): boolean {
+    return this.grid.isTileWalkBlocked(col, row);
   }
 
   getDay(): number {
@@ -165,6 +257,26 @@ export class FarmSimulation {
     return this.config.maxStamina;
   }
 
+  getHealth(): number {
+    return this.health;
+  }
+
+  getMaxHealth(): number {
+    return this.config.maxHealth ?? 100;
+  }
+
+  heal(amount: number): number {
+    if (amount <= 0) return this.health;
+    this.health = Math.min(this.getMaxHealth(), this.health + Math.floor(amount));
+    return this.health;
+  }
+
+  takeDamage(amount: number): number {
+    if (amount <= 0) return this.health;
+    this.health = Math.max(0, this.health - Math.floor(amount));
+    return this.health;
+  }
+
   isQuotaEnabled(): boolean {
     if (typeof this.config.enableMonthlyQuota === 'boolean') {
       return this.config.enableMonthlyQuota;
@@ -192,15 +304,67 @@ export class FarmSimulation {
     return this.runStatus;
   }
 
+  isZoneMode(): boolean {
+    return this.zoneMode || (!this.usesSlottedHotbar() && this.activeTool === 'zone');
+  }
+
+  setZoneMode(enabled: boolean): void {
+    if (!this.isZoningEnabled()) {
+      this.zoneMode = false;
+      return;
+    }
+    this.zoneMode = enabled;
+    if (!this.usesSlottedHotbar()) {
+      this.activeTool = enabled ? 'zone' : this.getDefaultTool();
+    }
+  }
+
+  toggleZoneMode(): boolean {
+    this.setZoneMode(!this.isZoneMode());
+    return this.isZoneMode();
+  }
+
   getActiveTool(): FarmToolKind {
+    if (this.zoneMode) return 'zone';
+    if (this.usesSlottedHotbar()) {
+      const def = this.bag.getActiveItemDef();
+      if (def?.category === 'tool' && def.toolKind) return def.toolKind;
+      if (def?.category === 'seed') return 'seed';
+    }
     return this.activeTool;
   }
 
   setActiveTool(tool: FarmToolKind): void {
+    if (tool === 'zone') {
+      this.setZoneMode(true);
+      return;
+    }
+    this.zoneMode = false;
+    if (tool === 'smart' && !this.isSmartToolEnabled()) {
+      this.activeTool = 'hoe';
+      return;
+    }
     this.activeTool = tool;
+    if (this.usesSlottedHotbar()) {
+      const idx = this.bag.getSlots().findIndex((s) => {
+        if (!s) return false;
+        const def = this.itemsCatalog[s.itemId];
+        return def?.category === 'tool' && def.toolKind === this.activeTool;
+      });
+      if (idx >= 0 && idx < this.bag.hotbarSlots) {
+        this.bag.setActiveSlotIndex(idx);
+      }
+    }
   }
 
   getActiveCropId(): string {
+    if (this.usesSlottedHotbar()) {
+      const slot = this.bag.getActiveSlot();
+      const def = slot ? this.itemsCatalog[slot.itemId] : undefined;
+      if (def?.category === 'seed') {
+        return def.cropId ?? this.findCropBySeed(slot!.itemId)?.id ?? this.activeCropId;
+      }
+    }
     return this.activeCropId;
   }
 
@@ -211,7 +375,55 @@ export class FarmSimulation {
   }
 
   getActiveCrop(): CropDefinition | undefined {
-    return this.config.crops[this.activeCropId];
+    return this.config.crops[this.getActiveCropId()];
+  }
+
+  getActiveSlotIndex(): number {
+    return this.bag.getActiveSlotIndex();
+  }
+
+  setActiveSlotIndex(index: number): boolean {
+    this.zoneMode = false;
+    return this.bag.setActiveSlotIndex(index);
+  }
+
+  cycleHotbarSlot(delta: number): number {
+    this.zoneMode = false;
+    return this.bag.cycleHotbarSlot(delta);
+  }
+
+  getInventorySlots(): Array<InventorySlot | null> {
+    return this.bag.getSlots();
+  }
+
+  getHotbarSlotsCount(): number {
+    return this.bag.hotbarSlots;
+  }
+
+  getHeldItem(): InventorySlot | null {
+    return this.bag.getHeldItem();
+  }
+
+  getInventoryRevision(): number {
+    return this.bag.getRevision();
+  }
+
+  getItemsCatalog(): Record<string, ItemDefinition> {
+    return { ...this.itemsCatalog };
+  }
+
+  clickInventorySlot(index: number, button: 'left' | 'right' = 'left'): boolean {
+    if (this.runStatus !== 'playing') return false;
+    return this.bag.clickSlot(index, button);
+  }
+
+  moveInventorySlot(fromIndex: number, toIndex: number): boolean {
+    if (this.runStatus !== 'playing') return false;
+    return this.bag.moveOrSwapSlot(fromIndex, toIndex);
+  }
+
+  returnHeldItem(): boolean {
+    return this.bag.returnHeldItem();
   }
 
   getLastReport(): DaySettlementReport | null {
@@ -219,15 +431,11 @@ export class FarmSimulation {
   }
 
   getItemCount(itemId: string): number {
-    return this.inventory.get(itemId) ?? 0;
+    return this.bag.getTotalCount(itemId);
   }
 
   getInventoryMap(): Record<string, number> {
-    const out: Record<string, number> = {};
-    for (const [k, v] of this.inventory.entries()) {
-      if (v > 0) out[k] = v;
-    }
-    return out;
+    return this.bag.toCountMap();
   }
 
   getSellBoxCount(itemId: string): number {
@@ -271,9 +479,114 @@ export class FarmSimulation {
       return { ok: false, reason: 'run_ended' };
     }
 
+    // Direct slot-driven dispatch when using the slotted hotbar without an explicit override
+    if (toolOverride === undefined && this.usesSlottedHotbar()) {
+      if (this.zoneMode) {
+        return { ok: false, reason: 'nothing_to_do' };
+      }
+      const activeIdx = this.bag.getActiveSlotIndex();
+      const slot = this.bag.getSlot(activeIdx);
+      if (!slot) {
+        return { ok: false, reason: 'nothing_to_do' };
+      }
+      const def = this.itemsCatalog[slot.itemId];
+      if (!def) {
+        return { ok: false, reason: 'nothing_to_do' };
+      }
+      if (def.category === 'tool' && def.toolKind) {
+        if (def.toolKind === 'zone') {
+          return { ok: false, reason: 'nothing_to_do' };
+        }
+        return this.executeToolAction(col, row, def.toolKind);
+      }
+      if (def.category === 'seed') {
+        if (this.grid.hasObstacle(col, row)) {
+          return this.tryHitObstacle(col, row, 'seed');
+        }
+        const crop =
+          (def.cropId ? this.config.crops[def.cropId] : undefined) ??
+          this.findCropBySeed(slot.itemId);
+        if (!crop) return { ok: false, reason: 'unknown_crop' };
+        if (!this.grid.isFarmable(col, row)) {
+          return { ok: false, reason: 'not_farmable' };
+        }
+        const cost = this.config.staminaCosts.plant;
+        if (this.stamina < cost) return { ok: false, reason: 'low_stamina' };
+        const res = this.grid.plant(col, row, crop.id);
+        if (!res.ok) return { ok: false, reason: res.reason };
+        this.stamina -= cost;
+        this.bag.consumeFromSlot(activeIdx, 1);
+        return {
+          ok: true,
+          action: 'seed',
+          itemId: slot.itemId,
+          quantity: 1,
+          staminaSpent: cost,
+        };
+      }
+      return { ok: false, reason: 'nothing_to_do' };
+    }
+
     const requested = toolOverride ?? this.activeTool;
     if (requested === 'zone') {
       return { ok: false, reason: 'nothing_to_do' };
+    }
+    return this.executeToolAction(col, row, requested);
+  }
+
+  private tryHitObstacle(
+    col: number,
+    row: number,
+    toolUsed: Exclude<FarmToolKind, 'zone'> | 'seed',
+  ): PlotActionResult {
+    const obs = this.grid.getObstacle(col, row);
+    if (!obs) return { ok: false, reason: 'nothing_to_do' };
+    const def = this.config.obstacles?.[obs.obstacleId];
+    const required = def?.requiredTool ?? 'pickaxe';
+    if (toolUsed !== 'smart' && toolUsed !== required) {
+      return {
+        ok: false,
+        reason: 'wrong_tool',
+        obstacleId: obs.obstacleId,
+        requiredTool: required,
+        hp: obs.hp,
+        maxHp: obs.maxHp,
+      };
+    }
+    const cost = def?.staminaCost ?? 2;
+    if (cost > 0 && this.stamina < cost) {
+      return {
+        ok: false,
+        reason: 'low_stamina',
+        obstacleId: obs.obstacleId,
+        hp: obs.hp,
+        maxHp: obs.maxHp,
+      };
+    }
+    const damage = def?.damagePerHit ?? 10;
+    const res = this.grid.damageObstacle(col, row, damage);
+    if (!res.ok) return { ok: false, reason: 'nothing_to_do' };
+    this.stamina -= cost;
+    if (res.broken) {
+      this.obstaclesCleared += 1;
+    }
+    return {
+      ok: true,
+      action: res.broken ? 'break_obstacle' : 'hit_obstacle',
+      obstacleId: obs.obstacleId,
+      hp: res.state.hp,
+      maxHp: res.state.maxHp,
+      staminaSpent: cost,
+    };
+  }
+
+  private executeToolAction(
+    col: number,
+    row: number,
+    requested: Exclude<FarmToolKind, 'zone'>,
+  ): PlotActionResult {
+    if (this.grid.hasObstacle(col, row)) {
+      return this.tryHitObstacle(col, row, requested);
     }
 
     // Clearable weeds can be mowed on any meadow tile with Smart, Hoe, or Harvest (sickle)
@@ -328,7 +641,7 @@ export class FarmSimulation {
         const res = this.grid.plant(col, row, crop.id);
         if (!res.ok) return { ok: false, reason: res.reason };
         this.stamina -= cost;
-        this.addInventoryItem(crop.seedItemId, -1);
+        this.bag.removeItem(crop.seedItemId, 1);
         return {
           ok: true,
           action: 'seed',
@@ -346,15 +659,22 @@ export class FarmSimulation {
         return { ok: true, action: 'water', staminaSpent: cost };
       }
       case 'harvest': {
+        const plot = this.grid.getPlot(col, row);
+        if (!plot) return { ok: false, reason: 'not_farmable' };
+        if (!plot.cropId) return { ok: false, reason: 'empty_plot' };
+        const harvestedDef = this.config.crops[plot.cropId];
+        if (!harvestedDef) return { ok: false, reason: 'unknown_crop' };
+        if (!this.grid.isMature(plot)) return { ok: false, reason: 'not_mature' };
+        const qty = harvestedDef.harvestYield;
+        if (!this.bag.canAddItem(harvestedDef.produceItemId, qty)) {
+          return { ok: false, reason: 'inventory_full' };
+        }
         const cost = this.config.staminaCosts.harvest;
         if (this.stamina < cost) return { ok: false, reason: 'low_stamina' };
         const res = this.grid.harvest(col, row);
         if (!res.ok || !res.cropId) return { ok: false, reason: res.reason };
-        const harvestedDef = this.config.crops[res.cropId];
-        if (!harvestedDef) return { ok: false, reason: 'unknown_crop' };
-        const qty = res.harvestYield ?? harvestedDef.harvestYield;
         this.stamina -= cost;
-        this.addInventoryItem(harvestedDef.produceItemId, qty);
+        this.bag.addItem(harvestedDef.produceItemId, qty);
         return {
           ok: true,
           action: 'harvest',
@@ -362,6 +682,9 @@ export class FarmSimulation {
           quantity: qty,
           staminaSpent: cost,
         };
+      }
+      case 'pickaxe': {
+        return { ok: false, reason: 'nothing_to_do' };
       }
     }
   }
@@ -379,8 +702,11 @@ export class FarmSimulation {
     if (this.money < cost) {
       return { ok: false, reason: 'insufficient_funds', cost };
     }
+    if (!this.bag.canAddItem(crop.seedItemId, quantity)) {
+      return { ok: false, reason: 'inventory_full', cost };
+    }
     this.money -= cost;
-    this.addInventoryItem(crop.seedItemId, quantity);
+    this.bag.addItem(crop.seedItemId, quantity);
     return { ok: true, cost };
   }
 
@@ -390,8 +716,9 @@ export class FarmSimulation {
     const held = this.getItemCount(itemId);
     const amount = Math.min(held, Math.max(0, Math.floor(quantity)));
     if (amount <= 0) return false;
-    this.addInventoryItem(itemId, -amount);
-    this.sellBox.set(itemId, (this.sellBox.get(itemId) ?? 0) + amount);
+    const removed = this.bag.removeItem(itemId, amount);
+    if (removed <= 0) return false;
+    this.sellBox.set(itemId, (this.sellBox.get(itemId) ?? 0) + removed);
     return true;
   }
 
@@ -400,13 +727,16 @@ export class FarmSimulation {
     const boxed = this.getSellBoxCount(itemId);
     const amount = Math.min(boxed, Math.max(0, Math.floor(quantity)));
     if (amount <= 0) return false;
+    if (!this.bag.canAddItem(itemId, amount)) {
+      return false;
+    }
     const remaining = boxed - amount;
     if (remaining > 0) {
       this.sellBox.set(itemId, remaining);
     } else {
       this.sellBox.delete(itemId);
     }
-    this.addInventoryItem(itemId, amount);
+    this.bag.addItem(itemId, amount);
     return true;
   }
 
@@ -462,6 +792,7 @@ export class FarmSimulation {
 
     const cropsGrown = this.grid.advanceDay();
     this.stamina = this.config.maxStamina;
+    this.health = this.getMaxHealth();
     this.dayElapsedSeconds = 0;
 
     const monthEnded = this.day >= this.config.daysPerMonth;
@@ -519,18 +850,24 @@ export class FarmSimulation {
       dayElapsedSeconds: this.dayElapsedSeconds,
       money: this.money,
       stamina: this.stamina,
+      health: this.health,
       monthEarnings: this.monthEarnings,
       currentQuota: this.currentQuota,
       totalSoldCount: this.totalSoldCount,
       firstSaleCompleted: this.firstSaleCompleted,
       runStatus: this.runStatus,
-      activeTool: this.activeTool,
-      activeCropId: this.activeCropId,
+      activeTool: this.getActiveTool(),
+      activeCropId: this.getActiveCropId(),
       inventory: this.getInventoryMap(),
+      slots: this.bag.toSnapshotSlots(),
+      activeSlotIndex: this.bag.getActiveSlotIndex(),
+      zoneMode: this.zoneMode,
       sellBox: this.getSellBoxMap(),
       plots: this.grid.toSnapshot(),
       weeds: this.grid.toWeedSnapshot(),
       weedsCleared: this.weedsCleared,
+      obstacles: this.grid.toObstacleSnapshot(),
+      obstaclesCleared: this.obstaclesCleared,
       marketRngState: this.market.getRngState(),
       marketPrices: this.market.getPricesMap(),
     };
@@ -542,38 +879,40 @@ export class FarmSimulation {
     this.dayElapsedSeconds = Math.max(0, snap.dayElapsedSeconds);
     this.money = Math.max(0, snap.money);
     this.stamina = Math.max(0, Math.min(this.config.maxStamina, snap.stamina));
+    const maxHp = this.getMaxHealth();
+    this.health =
+      typeof snap.health === 'number'
+        ? Math.max(0, Math.min(maxHp, snap.health))
+        : maxHp;
     this.monthEarnings = Math.max(0, snap.monthEarnings);
     this.currentQuota = this.isQuotaEnabled() ? Math.max(0, snap.currentQuota) : 0;
     this.totalSoldCount = Math.max(0, snap.totalSoldCount);
     this.firstSaleCompleted = Boolean(snap.firstSaleCompleted);
     this.runStatus =
       this.isQuotaEnabled() && snap.runStatus === 'auction_lost' ? 'auction_lost' : 'playing';
-    this.activeTool = snap.activeTool ?? 'smart';
+    const loadedTool = snap.activeTool ?? this.getDefaultTool();
+    this.activeTool =
+      loadedTool === 'smart' && !this.isSmartToolEnabled() ? 'hoe' : loadedTool;
     if (snap.activeCropId && this.config.crops[snap.activeCropId]) {
       this.activeCropId = snap.activeCropId;
     }
 
-    this.inventory.clear();
-    for (const [k, v] of Object.entries(snap.inventory ?? {})) {
-      if (v > 0) this.inventory.set(k, Math.floor(v));
-    }
+    this.bag.loadSnapshot(snap.slots, snap.activeSlotIndex, snap.inventory);
+    this.zoneMode = this.isZoningEnabled() && Boolean(snap.zoneMode);
     this.sellBox.clear();
     for (const [k, v] of Object.entries(snap.sellBox ?? {})) {
       if (v > 0) this.sellBox.set(k, Math.floor(v));
     }
 
-    this.grid.loadSnapshot(snap.plots ?? [], snap.weeds, this.isZoningEnabled());
+    this.grid.loadSnapshot(
+      snap.plots ?? [],
+      snap.weeds,
+      this.isZoningEnabled(),
+      snap.obstacles,
+    );
     this.weedsCleared = Math.max(0, Math.floor(snap.weedsCleared ?? 0));
+    this.obstaclesCleared = Math.max(0, Math.floor(snap.obstaclesCleared ?? 0));
     this.market.loadState(snap.marketRngState ?? 1337, snap.marketPrices ?? {});
     this.lastReport = null;
-  }
-
-  private addInventoryItem(itemId: string, delta: number): void {
-    const next = (this.inventory.get(itemId) ?? 0) + delta;
-    if (next > 0) {
-      this.inventory.set(itemId, next);
-    } else {
-      this.inventory.delete(itemId);
-    }
   }
 }

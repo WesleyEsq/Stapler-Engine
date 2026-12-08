@@ -46,14 +46,14 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     expect(FORTRESS_MANIFEST.controlMode).toBe('direct_action');
     expect(FORTRESS_MANIFEST.uiTheme?.pixelArtUi).toBe(true);
     expect(FORTRESS_MANIFEST.uiTheme?.pauseMenuLayout).toBe('hierarchical');
-    expect(FORTRESS_MANIFEST.uiTheme?.simHudLayout).toBe('top_icons');
+    expect(FORTRESS_MANIFEST.uiTheme?.simHudLayout).toBe('bottom_hotbar');
     expect(FORTRESS_MANIFEST.titleScreen?.backdrop).toBe('scene');
     expect(FORTRESS_MANIFEST.titleScreen?.sceneEnvironmentId).toBe('farm_meadow');
     expect(FORTRESS_MANIFEST.titleScreen?.bgmId).toBe('bgm_title');
 
-    // Wide 48x40 meadow with 8 starter farmable plots (4x2) and dynamic zoning enabled
-    expect(parsed.width).toBe(48);
-    expect(parsed.height).toBe(40);
+    // Wide 64x52 meadow (expanded North, West, East forest borders) with 8 starter farmable plots (4x2)
+    expect(parsed.width).toBe(64);
+    expect(parsed.height).toBe(52);
     expect(parsed.farmableTiles).toBeDefined();
     let farmableCount = 0;
     for (let i = 0; i < (parsed.farmableTiles?.length ?? 0); i += 1) {
@@ -68,27 +68,49 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     for (let i = 0; i < (parsed.initialWeeds?.length ?? 0); i += 1) {
       if ((parsed.initialWeeds![i] ?? 0) > 0) weedCount += 1;
     }
-    expect(weedCount).toBeGreaterThanOrEqual(40);
+    expect(weedCount).toBeGreaterThanOrEqual(150);
     expect(FORTRESS_MANIFEST.simulation?.weedSpriteId).toBe('weeds');
+    expect(FORTRESS_MANIFEST.sprites.weeds?.columns).toBe(6);
+
+    // Destructible 3D obstacles layer & palette integrity
+    expect(parsed.initialObstacles).toBeDefined();
+    let obsCount = 0;
+    for (let i = 0; i < (parsed.initialObstacles?.length ?? 0); i += 1) {
+      if ((parsed.initialObstacles![i] ?? 0) > 0) obsCount += 1;
+    }
+    expect(obsCount).toBeGreaterThanOrEqual(20);
+    const palette = FORTRESS_MANIFEST.simulation?.obstaclePalette ?? [];
+    expect(palette.length).toBeGreaterThanOrEqual(5);
+    for (const obsId of palette) {
+      const def = FORTRESS_MANIFEST.simulation?.obstacles?.[obsId];
+      expect(def, `Missing obstacle definition ${obsId}`).toBeDefined();
+      const assetKey = `../public${def!.modelUrl}`;
+      expect(publicAssets[assetKey], `Missing obstacle GLB ${assetKey}`).toBeDefined();
+    }
+
+    // Pickaxe occupies starter slot 3 and seeds sit in slot 4
+    const slots = FORTRESS_MANIFEST.simulation?.startingSlots ?? [];
+    expect(slots.find((s) => s.slot === 3)?.itemId).toBe('tool_pickaxe');
+    expect(slots.find((s) => s.slot === 4)?.itemId).toBe('onion_seed');
 
     // Check A* pathfinding from spawn_farm to farmable plots, sell_box, barn sleep trigger, and east road
     const built = TileMapBuilder.build(parsed);
     const spawn = parsed.spawns.spawn_farm!;
     expect(spawn).toBeDefined();
 
-    const plotPath = Pathfinder.findPath(built.navGrid, spawn, { x: 22.5, z: 18.5 }, { agentRadius: 0.28 });
+    const plotPath = Pathfinder.findPath(built.navGrid, spawn, { x: 30.5, z: 30.5 }, { agentRadius: 0.28 });
     expect(plotPath.length).toBeGreaterThanOrEqual(1);
 
     // Unobstructed straight line-of-sight across the wide open clearing
-    const farCornerPath = Pathfinder.findPath(built.navGrid, { x: 11.5, z: 29.5 }, { x: 35.5, z: 11.5 }, { agentRadius: 0.28 });
+    const farCornerPath = Pathfinder.findPath(built.navGrid, { x: 19.5, z: 41.5 }, { x: 43.5, z: 23.5 }, { agentRadius: 0.28 });
     expect(farCornerPath.length).toBe(1);
 
-    const eastRoadPath = Pathfinder.findPath(built.navGrid, spawn, { x: 42.5, z: 19.5 }, { agentRadius: 0.28 });
+    const eastRoadPath = Pathfinder.findPath(built.navGrid, spawn, { x: 50.5, z: 31.5 }, { agentRadius: 0.28 });
     expect(eastRoadPath.length).toBeGreaterThanOrEqual(1);
 
     // Forest perimeter blocks walking out to the map edges
     expect(built.navGrid.isTileBlocked(2, 2)).toBe(true);
-    expect(built.navGrid.isTileBlocked(45, 37)).toBe(true);
+    expect(built.navGrid.isTileBlocked(61, 49)).toBe(true);
 
     const sellTrig = parsed.triggers.find((t) => t.action === 'sell_box');
     expect(sellTrig).toBeDefined();
@@ -169,13 +191,34 @@ describe('Fortress Meadow content integrity & portability gate', () => {
       assertAssetExists(uiSprites.slot?.url);
       assertAssetExists(uiSprites.slotActive?.url);
       assertAssetExists(uiSprites.dialogueBox?.url);
+      assertAssetExists(uiSprites.hudDialFrame?.url);
       assertAssetExists(uiSprites.coinIconUrl);
       assertAssetExists(uiSprites.staminaGauge?.url);
+      assertAssetExists(uiSprites.staminaBar?.track.url);
+      assertAssetExists(uiSprites.staminaBar?.fill.url);
+      assertAssetExists(uiSprites.staminaBar?.iconUrl);
+      assertAssetExists(uiSprites.healthBar?.track.url);
+      assertAssetExists(uiSprites.healthBar?.fill.url);
+      assertAssetExists(uiSprites.healthBar?.iconUrl);
       assertAssetExists(uiSprites.cursor?.url);
+      for (const iconUrl of Object.values(uiSprites.hudIcons ?? {})) {
+        assertAssetExists(iconUrl);
+      }
+    }
+    expect(FORTRESS_MANIFEST.simulation?.inventory?.slots).toBe(32);
+    expect(FORTRESS_MANIFEST.simulation?.inventory?.hotbarSlots).toBe(8);
+    for (const item of Object.values(FORTRESS_MANIFEST.simulation?.items ?? {})) {
+      assertAssetExists(item.iconUrl);
     }
 
-    // Locale key coverage for environment title, triggers, title screen & credits
+    // Locale key coverage for environment title, triggers, title screen, credits & items
     const enLocale = JSON.parse(enLocaleRaw) as LocaleBundle;
+    for (const item of Object.values(FORTRESS_MANIFEST.simulation?.items ?? {})) {
+      expect(enLocale.ui?.[item.nameKey], `Missing item nameKey ${item.nameKey}`).toBeDefined();
+      if (item.descriptionKey) {
+        expect(enLocale.ui?.[item.descriptionKey], `Missing item descriptionKey ${item.descriptionKey}`).toBeDefined();
+      }
+    }
     expect(enLocale.environments?.[envCfg.titleKey]).toBeDefined();
     if (FORTRESS_MANIFEST.titleScreen) {
       expect(enLocale.ui?.[FORTRESS_MANIFEST.titleScreen.titleKey]).toBeDefined();

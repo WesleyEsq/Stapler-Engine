@@ -3,6 +3,8 @@ import type {
   CropStageKind,
   FarmPlotState,
   FarmToolKind,
+  ObstacleDefinition,
+  ObstacleTileState,
   WeedTileState,
 } from '../types/contracts';
 
@@ -32,6 +34,7 @@ export function plotKey(col: number, row: number): string {
 export interface ZoneRectResult {
   changed: number;
   skippedCrops: number;
+  skippedBlocked: number;
   capped: boolean;
 }
 
@@ -45,8 +48,10 @@ export class FarmGrid {
   private readonly zoneableKeys = new Set<string>();
   private readonly plots = new Map<string, FarmPlotState>();
   private readonly weeds = new Map<string, WeedTileState>();
+  private readonly obstacles = new Map<string, ObstacleTileState>();
   private plotsInitialized = false;
   private weedsInitialized = false;
+  private obstaclesInitialized = false;
   private width = 0;
   private height = 0;
 
@@ -137,6 +142,7 @@ export class FarmGrid {
     if (!this.isZoneable(col, row)) return false;
     const key = plotKey(col, row);
     if (this.farmableKeys.has(key)) return false;
+    if (this.weeds.has(key) || this.obstacles.has(key)) return false;
     if (maxPlots !== undefined && this.farmableKeys.size >= maxPlots) return false;
     this.farmableKeys.add(key);
     this.plots.set(key, {
@@ -177,11 +183,18 @@ export class FarmGrid {
 
     let changed = 0;
     let skippedCrops = 0;
+    let skippedBlocked = 0;
     let capped = false;
 
     for (let r = minR; r <= maxR; r += 1) {
       for (let c = minC; c <= maxC; c += 1) {
         if (mode === 'add') {
+          if (this.hasWeed(c, r) || this.hasObstacle(c, r)) {
+            if (this.isZoneable(c, r) && !this.farmableKeys.has(plotKey(c, r))) {
+              skippedBlocked += 1;
+            }
+            continue;
+          }
           if (maxPlots !== undefined && this.farmableKeys.size >= maxPlots) {
             if (this.isZoneable(c, r) && !this.farmableKeys.has(plotKey(c, r))) {
               capped = true;
@@ -202,7 +215,7 @@ export class FarmGrid {
       }
     }
 
-    return { changed, skippedCrops, capped };
+    return { changed, skippedCrops, skippedBlocked, capped };
   }
 
   isFarmable(col: number, row: number): boolean {
@@ -253,6 +266,81 @@ export class FarmGrid {
     }
     this.weeds.delete(key);
     return { ok: true };
+  }
+
+  /**
+   * Seeds initial destructible 3D obstacles from a Tiled `obstacles` layer once
+   * per run using `obstaclePalette` (1-indexed -> obstacleId).
+   */
+  bindInitialObstacles(
+    width: number,
+    height: number,
+    initialObstacles: Uint8Array,
+    obstaclePalette: readonly string[],
+    defs: Record<string, ObstacleDefinition>,
+    force = false,
+  ): void {
+    if (this.obstaclesInitialized && !force) return;
+    this.obstacles.clear();
+    for (let row = 0; row < height; row += 1) {
+      for (let col = 0; col < width; col += 1) {
+        const index = initialObstacles[row * width + col] ?? 0;
+        if (index <= 0) continue;
+        const obstacleId = obstaclePalette[index - 1];
+        const def = obstacleId ? defs[obstacleId] : undefined;
+        if (!obstacleId || !def) continue;
+        const maxHp = Math.max(1, Math.floor(def.maxHp));
+        this.obstacles.set(plotKey(col, row), {
+          col,
+          row,
+          obstacleId,
+          hp: maxHp,
+          maxHp,
+        });
+      }
+    }
+    this.obstaclesInitialized = true;
+  }
+
+  hasObstacle(col: number, row: number): boolean {
+    if (!Number.isInteger(col) || !Number.isInteger(row)) return false;
+    return this.obstacles.has(plotKey(col, row));
+  }
+
+  getObstacle(col: number, row: number): ObstacleTileState | null {
+    const o = this.obstacles.get(plotKey(col, row));
+    return o ? { ...o } : null;
+  }
+
+  getAllObstacles(): ObstacleTileState[] {
+    return Array.from(this.obstacles.values()).map((o) => ({ ...o }));
+  }
+
+  getObstacleCount(): number {
+    return this.obstacles.size;
+  }
+
+  /** Applies damage to an obstacle tile; deletes it and returns `broken: true` at 0 HP. */
+  damageObstacle(
+    col: number,
+    row: number,
+    damage: number,
+  ): { ok: true; broken: boolean; state: ObstacleTileState } | { ok: false } {
+    const key = plotKey(col, row);
+    const existing = this.obstacles.get(key);
+    if (!existing) return { ok: false };
+    const nextHp = Math.max(0, existing.hp - Math.max(1, Math.floor(damage)));
+    const nextState: ObstacleTileState = { ...existing, hp: nextHp };
+    if (nextHp <= 0) {
+      this.obstacles.delete(key);
+      return { ok: true, broken: true, state: nextState };
+    }
+    this.obstacles.set(key, nextState);
+    return { ok: true, broken: false, state: nextState };
+  }
+
+  isTileWalkBlocked(col: number, row: number): boolean {
+    return this.hasObstacle(col, row);
   }
 
   getPlot(col: number, row: number): FarmPlotState | null {
@@ -377,6 +465,8 @@ export class FarmGrid {
     }
     this.weeds.clear();
     this.weedsInitialized = false;
+    this.obstacles.clear();
+    this.obstaclesInitialized = false;
   }
 
   toSnapshot(): FarmPlotState[] {
@@ -387,10 +477,15 @@ export class FarmGrid {
     return this.getAllWeeds();
   }
 
+  toObstacleSnapshot(): ObstacleTileState[] {
+    return this.getAllObstacles();
+  }
+
   loadSnapshot(
     savedPlots: readonly FarmPlotState[],
     savedWeeds?: readonly WeedTileState[],
     restoreDynamicZones = false,
+    savedObstacles?: readonly ObstacleTileState[],
   ): void {
     this.clear(restoreDynamicZones);
     for (const p of savedPlots) {
@@ -422,6 +517,21 @@ export class FarmGrid {
         }
       }
       this.weedsInitialized = true;
+    }
+    if (savedObstacles !== undefined) {
+      this.obstacles.clear();
+      for (const o of savedObstacles) {
+        if (Number.isInteger(o.col) && Number.isInteger(o.row) && o.hp > 0 && o.maxHp > 0 && o.obstacleId) {
+          this.obstacles.set(plotKey(o.col, o.row), {
+            col: o.col,
+            row: o.row,
+            obstacleId: o.obstacleId,
+            hp: Math.floor(o.hp),
+            maxHp: Math.floor(o.maxHp),
+          });
+        }
+      }
+      this.obstaclesInitialized = true;
     }
   }
 }

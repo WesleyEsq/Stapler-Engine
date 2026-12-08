@@ -15,7 +15,7 @@
   "titleScreen": {
     "backdrop": "scene",
     "sceneEnvironmentId": "farm_meadow",
-    "cameraFocus": [20.5, 17.5],
+    "cameraFocus": [28.5, 29.5],
     "cameraOffset": [0, 9.2, 12.2],
     "lookAtOffset": [0, 0.85, 0],
     "cameraDriftRadius": 1.5,
@@ -25,7 +25,7 @@
     "titleKey": "title_game_name",
     "subtitleKey": "title_tagline",
     "subtitleStyle": "banner",
-    "versionText": "v0.2 · Stapler Engine",
+    "versionText": "v0.2 Demo · Stapler Engine",
     "bgmId": "bgm_title",
     "credits": [
       { "roleKey": "credit_lowpoly_farm_kitchen", "name": "reodesuxz" },
@@ -34,7 +34,8 @@
       { "roleKey": "credit_tiny_rpg_characters", "name": "Zeerie on itch.io" },
       { "roleKey": "credit_cute_silly_music", "name": "chajamakesmusic" },
       { "roleKey": "credit_cartoon_textures", "name": "slurpcanon" },
-      { "roleKey": "credit_sprout_lands_ui", "name": "Cup Nooble" }
+      { "roleKey": "credit_sprout_lands_ui", "name": "Cup Nooble" },
+      { "roleKey": "credit_gandalfhardcore_items", "name": "gandalfhardcore" }
     ]
   },
   "engineConfig": {
@@ -53,7 +54,8 @@
     "titleFontFamily": "'MeadowDisplay', 'MeadowBody', 'Trebuchet MS', system-ui, sans-serif",
     "pixelArtUi": true,
     "pauseMenuLayout": "hierarchical",
-    "simHudLayout": "top_icons",
+    "simHudLayout": "bottom_hotbar",
+    "simHudUtilityDock": false,
     "accentColor": "#d97b29",
     "pauseBackdrop": "rgba(24, 16, 10, 0.62)",
     "pausePanelBackground": "#dcb98a",
@@ -67,7 +69,6 @@
     "pauseMutedTextColor": "#6b4731",
     "pausePrimaryBackground": "#689b3e",
     "pausePrimaryTextColor": "#fffdf7",
-    "pauseSubtitleKey": "pause_subtitle",
     "sprites": {
       "panel": {
         "url": "/assets/ui/panel_parchment.png",
@@ -109,17 +110,50 @@
         "slice": [4, 4, 4, 4],
         "scale": 4
       },
+      "hudDialFrame": {
+        "url": "/assets/ui/hud_dial_frame.png",
+        "slice": [7, 7, 7, 7],
+        "scale": 2
+      },
       "coinIconUrl": "/assets/ui/coin.png",
-      "staminaGauge": {
-        "url": "/assets/ui/stamina_circle.png",
-        "frames": 37,
-        "frameWidth": 16,
-        "frameHeight": 16,
-        "displaySize": 34
+      "staminaBar": {
+        "track": {
+          "url": "/assets/ui/stamina_bar_track.png",
+          "slice": [3, 3, 4, 3],
+          "scale": 2
+        },
+        "fill": {
+          "url": "/assets/ui/stamina_bar_fill.png",
+          "slice": [2, 3, 2, 3],
+          "scale": 2
+        },
+        "iconUrl": "/assets/ui/icon_stamina.png"
+      },
+      "healthBar": {
+        "track": {
+          "url": "/assets/ui/stamina_bar_track.png",
+          "slice": [3, 3, 4, 3],
+          "scale": 2
+        },
+        "fill": {
+          "url": "/assets/ui/health_bar_fill.png",
+          "slice": [2, 3, 2, 3],
+          "scale": 2
+        },
+        "iconUrl": "/assets/ui/icon_heart.png"
       },
       "cursor": {
         "url": "/assets/ui/cursor_arrow.png",
         "hotspot": [6, 2]
+      },
+      "hudIconsPixelArt": true,
+      "hudIcons": {
+        "hoe": "/assets/ui/icon_hoe.png",
+        "seed": "/assets/ui/icon_seeds.png",
+        "water": "/assets/ui/icon_water.png",
+        "harvest": "/assets/ui/icon_harvest.png",
+        "pickaxe": "/assets/ui/icon_pickaxe.png",
+        "zone": "/assets/ui/icon_zone.png"
       }
     }
   },
@@ -129,22 +163,153 @@
     "startingMoney": 120,
     "maxStamina": 100,
     "startingStamina": 100,
+    "maxHealth": 100,
+    "startingHealth": 100,
     "enableMonthlyQuota": false,
+    "enableSmartTool": false,
     "staminaCosts": {
-      "till": 6,
-      "plant": 3,
-      "water": 4,
-      "harvest": 4,
-      "clearWeed": 0
+      "till": 3,
+      "plant": 1,
+      "water": 2,
+      "harvest": 2,
+      "clearWeed": 2
     },
     "weedSpriteId": "weeds",
+    "obstaclePalette": [
+      "bush_01",
+      "bush_02",
+      "tree_stump_01",
+      "rock_01",
+      "rock_boulder_01"
+    ],
+    "obstacles": {
+      "bush_01": {
+        "id": "bush_01",
+        "nameKey": "obs_bush",
+        "modelUrl": "/assets/models/bush_01.glb",
+        "scale": 0.95,
+        "maxHp": 30,
+        "damagePerHit": 10,
+        "staminaCost": 2,
+        "requiredTool": "pickaxe"
+      },
+      "bush_02": {
+        "id": "bush_02",
+        "nameKey": "obs_bramble_bush",
+        "modelUrl": "/assets/models/bush_02.glb",
+        "scale": 0.9,
+        "maxHp": 30,
+        "damagePerHit": 10,
+        "staminaCost": 2,
+        "requiredTool": "pickaxe"
+      },
+      "tree_stump_01": {
+        "id": "tree_stump_01",
+        "nameKey": "obs_stump",
+        "modelUrl": "/assets/models/tree_stump_01.glb",
+        "scale": 0.88,
+        "maxHp": 30,
+        "damagePerHit": 10,
+        "staminaCost": 2,
+        "requiredTool": "pickaxe"
+      },
+      "rock_01": {
+        "id": "rock_01",
+        "nameKey": "obs_rock",
+        "modelUrl": "/assets/models/rock_01.glb",
+        "scale": 0.85,
+        "maxHp": 40,
+        "damagePerHit": 10,
+        "staminaCost": 3,
+        "requiredTool": "pickaxe"
+      },
+      "rock_boulder_01": {
+        "id": "rock_boulder_01",
+        "nameKey": "obs_boulder",
+        "modelUrl": "/assets/models/rock_boulder_01.glb",
+        "scale": 0.68,
+        "maxHp": 50,
+        "damagePerHit": 10,
+        "staminaCost": 3,
+        "requiredTool": "pickaxe"
+      }
+    },
     "zoning": {
       "enabled": true,
       "allowedFloorGids": [1, 2, 5]
     },
+    "inventory": {
+      "slots": 32,
+      "hotbarSlots": 8,
+      "defaultMaxStack": 99
+    },
+    "items": {
+      "tool_hoe": {
+        "id": "tool_hoe",
+        "nameKey": "tool_hoe",
+        "descriptionKey": "item_hoe_desc",
+        "category": "tool",
+        "toolKind": "hoe",
+        "iconUrl": "/assets/ui/icon_hoe.png",
+        "maxStack": 1,
+        "locked": true
+      },
+      "tool_water": {
+        "id": "tool_water",
+        "nameKey": "tool_water",
+        "descriptionKey": "item_water_desc",
+        "category": "tool",
+        "toolKind": "water",
+        "iconUrl": "/assets/ui/icon_water.png",
+        "maxStack": 1,
+        "locked": true
+      },
+      "tool_harvest": {
+        "id": "tool_harvest",
+        "nameKey": "tool_harvest",
+        "descriptionKey": "item_harvest_desc",
+        "category": "tool",
+        "toolKind": "harvest",
+        "iconUrl": "/assets/ui/icon_harvest.png",
+        "maxStack": 1,
+        "locked": true
+      },
+      "tool_pickaxe": {
+        "id": "tool_pickaxe",
+        "nameKey": "tool_pickaxe",
+        "descriptionKey": "item_pickaxe_desc",
+        "category": "tool",
+        "toolKind": "pickaxe",
+        "iconUrl": "/assets/ui/icon_pickaxe.png",
+        "maxStack": 1,
+        "locked": true
+      },
+      "onion_seed": {
+        "id": "onion_seed",
+        "nameKey": "seed_onion",
+        "category": "seed",
+        "cropId": "onion",
+        "iconUrl": "/assets/ui/icon_seeds.png",
+        "maxStack": 99
+      },
+      "onion_produce": {
+        "id": "onion_produce",
+        "nameKey": "crop_onion",
+        "category": "produce",
+        "iconUrl": "/assets/ui/icon_onion.png",
+        "maxStack": 99
+      }
+    },
     "startingInventory": {
       "onion_seed": 6
     },
+    "startingSlots": [
+      { "slot": 0, "itemId": "tool_hoe", "quantity": 1 },
+      { "slot": 1, "itemId": "tool_water", "quantity": 1 },
+      { "slot": 2, "itemId": "tool_harvest", "quantity": 1 },
+      { "slot": 3, "itemId": "tool_pickaxe", "quantity": 1 },
+      { "slot": 4, "itemId": "onion_seed", "quantity": 6 }
+    ],
     "defaultCropId": "onion",
     "rngSeed": 4021,
     "mvpGoalSales": 1,
@@ -210,8 +375,8 @@
           "type": "directional",
           "color": "#fff3d6",
           "intensity": 1.85,
-          "position": [34, 28, 30],
-          "target": [24, 0, 20],
+          "position": [42, 28, 42],
+          "target": [32, 0, 32],
           "castShadow": true
         }
       ],
@@ -222,10 +387,10 @@
         "followPlayer": true,
         "followSmoothing": 8,
         "bounds": {
-          "minX": 17.0,
-          "maxX": 31.0,
-          "minZ": 15.0,
-          "maxZ": 29.0
+          "minX": 25.0,
+          "maxX": 39.0,
+          "minZ": 27.0,
+          "maxZ": 41.0
         }
       }
     }
@@ -265,10 +430,10 @@
     "weeds": {
       "id": "weeds",
       "pngUrl": "/assets/sprites/weeds.png",
-      "renderWidth": 64,
+      "renderWidth": 96,
       "renderHeight": 16,
       "worldHeight": 0.92,
-      "columns": 4,
+      "columns": 6,
       "rows": 1,
       "pixelArt": true,
       "groundOffset": 0

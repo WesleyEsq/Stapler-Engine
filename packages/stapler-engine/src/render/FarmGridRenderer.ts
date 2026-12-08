@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import type { AssetManager } from '../core/AssetManager';
-import type { CropDefinition, CropStageKind, SpriteAnimationSpec } from '../types/contracts';
+import type {
+  CropDefinition,
+  CropStageKind,
+  FarmToolKind,
+  ObstacleDefinition,
+  SpriteAnimationSpec,
+} from '../types/contracts';
+import type { PropLoader } from './PropLoader';
 import type { SvgTextureLoader } from './SvgTextureLoader';
 import type { FarmGrid } from '../simulation/FarmGrid';
 import { plotKey } from '../simulation/FarmGrid';
@@ -8,8 +15,10 @@ import { plotKey } from '../simulation/FarmGrid';
 export interface FarmGridRendererOptions {
   assets: AssetManager;
   svgLoader: SvgTextureLoader;
+  propLoader?: PropLoader;
   sprites: Record<string, SpriteAnimationSpec>;
   crops: Record<string, CropDefinition>;
+  obstacles?: Record<string, ObstacleDefinition>;
   weedSpriteId?: string;
 }
 
@@ -25,6 +34,18 @@ interface WeedVisual {
   mesh: THREE.Mesh;
   phase: number;
   variant: number;
+}
+
+interface ObstacleVisual {
+  holder: THREE.Group;
+  modelRoot: THREE.Object3D;
+  baseScale: number;
+  barGroup: THREE.Group;
+  fillMesh: THREE.Mesh;
+  obstacleId: string;
+  hp: number;
+  maxHp: number;
+  hitTimer: number;
 }
 
 const STAGE_FRAME_INDEX: Record<CropStageKind, number> = {
@@ -53,8 +74,10 @@ export class FarmGridRenderer {
 
   private readonly assets: AssetManager;
   private readonly svgLoader: SvgTextureLoader;
+  private readonly propLoader?: PropLoader;
   private readonly sprites: Record<string, SpriteAnimationSpec>;
   private readonly crops: Record<string, CropDefinition>;
+  private readonly obstacleDefs: Record<string, ObstacleDefinition>;
   private readonly weedSpriteId?: string;
 
   private readonly soilGeo: THREE.PlaneGeometry;
@@ -64,6 +87,14 @@ export class FarmGridRenderer {
   private readonly hoverReticle: THREE.Mesh;
   private readonly cropGeo: THREE.PlaneGeometry;
   private readonly weedGeo: THREE.PlaneGeometry;
+  private readonly hpBarFrameGeo: THREE.PlaneGeometry;
+  private readonly hpBarBgGeo: THREE.PlaneGeometry;
+  private readonly hpBarFillGeo: THREE.PlaneGeometry;
+  private readonly hpBarFrameMat: THREE.MeshBasicMaterial;
+  private readonly hpBarBgMat: THREE.MeshBasicMaterial;
+  private readonly hpBarFillHighMat: THREE.MeshBasicMaterial;
+  private readonly hpBarFillMidMat: THREE.MeshBasicMaterial;
+  private readonly hpBarFillLowMat: THREE.MeshBasicMaterial;
   private readonly zonePreviewGroup = new THREE.Group();
   private readonly zonePreviewPool: THREE.Mesh[] = [];
   private readonly zoneValidMat: THREE.MeshBasicMaterial;
@@ -72,19 +103,25 @@ export class FarmGridRenderer {
 
   private readonly plots = new Map<string, PlotVisual>();
   private readonly weeds = new Map<string, WeedVisual>();
+  private readonly obstacles = new Map<string, ObstacleVisual>();
+  private readonly obstaclePrototypes = new Map<string, { root: THREE.Group; topY: number }>();
   private readonly cropBaseTextures = new Map<string, THREE.Texture>();
   private readonly weedVariantMaterials = new Map<
     number,
     { mat: THREE.MeshStandardMaterial; depthMat: THREE.MeshDepthMaterial }
   >();
   private weedBaseTexture: THREE.Texture | null = null;
+  private hoveredKey: string | null = null;
+  private activeTool: FarmToolKind | null = null;
   private bobClock = 0;
 
   constructor(options: FarmGridRendererOptions) {
     this.assets = options.assets;
     this.svgLoader = options.svgLoader;
+    this.propLoader = options.propLoader;
     this.sprites = options.sprites;
     this.crops = options.crops;
+    this.obstacleDefs = options.obstacles ?? {};
     this.weedSpriteId = options.weedSpriteId;
     this.group.name = 'stapler_farm_grid';
 
@@ -129,6 +166,40 @@ export class FarmGridRenderer {
     // Anchor weeds at bottom edge so gentle breeze sway pivots cleanly from the roots
     this.weedGeo.translate(0, 0.44, 0);
 
+    this.hpBarFrameGeo = new THREE.PlaneGeometry(0.88, 0.18);
+    this.hpBarBgGeo = new THREE.PlaneGeometry(0.8, 0.12);
+    this.hpBarFillGeo = new THREE.PlaneGeometry(0.76, 0.09);
+    this.hpBarFrameMat = new THREE.MeshBasicMaterial({
+      color: '#fff6dc',
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.hpBarBgMat = new THREE.MeshBasicMaterial({
+      color: '#2d1e14',
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.hpBarFillHighMat = new THREE.MeshBasicMaterial({
+      color: '#ffd84d',
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.hpBarFillMidMat = new THREE.MeshBasicMaterial({
+      color: '#ff8b2b',
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.hpBarFillLowMat = new THREE.MeshBasicMaterial({
+      color: '#ff4444',
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+
     this.zonePreviewGroup.name = 'stapler_zone_preview';
     this.zoneValidMat = new THREE.MeshBasicMaterial({
       color: '#5cd65c',
@@ -161,6 +232,26 @@ export class FarmGridRenderer {
     );
     this.assets.registerObject3D(
       new THREE.Mesh(this.cropGeo, this.tilledMat),
+      'scene',
+    );
+    this.assets.registerObject3D(
+      new THREE.Mesh(this.hpBarFrameGeo, this.hpBarFrameMat),
+      'scene',
+    );
+    this.assets.registerObject3D(
+      new THREE.Mesh(this.hpBarBgGeo, this.hpBarBgMat),
+      'scene',
+    );
+    this.assets.registerObject3D(
+      new THREE.Mesh(this.hpBarFillGeo, this.hpBarFillHighMat),
+      'scene',
+    );
+    this.assets.registerObject3D(
+      new THREE.Mesh(this.hpBarFillGeo, this.hpBarFillMidMat),
+      'scene',
+    );
+    this.assets.registerObject3D(
+      new THREE.Mesh(this.hpBarFillGeo, this.hpBarFillLowMat),
       'scene',
     );
     this.assets.registerObject3D(
@@ -207,6 +298,25 @@ export class FarmGridRenderer {
         }
       }
     }
+  }
+
+  /** Preloads 3D `.glb` prototypes for breakable farm obstacles. */
+  async preloadObstacleModels(): Promise<void> {
+    if (!this.propLoader) return;
+    await Promise.all(
+      Object.values(this.obstacleDefs).map(async (def) => {
+        if (!def.modelUrl) return;
+        try {
+          const proto = await this.propLoader!.loadPrototype(def.modelUrl, 'scene');
+          proto.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(proto);
+          const topY = Number.isFinite(box.max.y) ? Math.max(0.45, box.max.y) : 0.9;
+          this.obstaclePrototypes.set(def.id, { root: proto, topY });
+        } catch (err) {
+          console.warn(`[FarmGridRenderer] Failed to load obstacle model "${def.modelUrl}":`, err);
+        }
+      }),
+    );
   }
 
   sync(grid: FarmGrid): void {
@@ -336,6 +446,7 @@ export class FarmGridRenderer {
     }
 
     this.syncWeeds(grid);
+    this.syncObstacles(grid);
   }
 
   private getWeedVariantMaterial(variant: number): {
@@ -430,13 +541,144 @@ export class FarmGridRenderer {
     }
   }
 
+  private syncObstacles(grid: FarmGrid): void {
+    const activeKeys = new Set<string>();
+    for (const obs of grid.getAllObstacles()) {
+      const key = plotKey(obs.col, obs.row);
+      activeKeys.add(key);
+
+      let visual = this.obstacles.get(key);
+      if (!visual || visual.obstacleId !== obs.obstacleId) {
+        if (visual) {
+          this.group.remove(visual.holder);
+        }
+        const def = this.obstacleDefs[obs.obstacleId];
+        const protoEntry = this.obstaclePrototypes.get(obs.obstacleId);
+        const hash = (((obs.col * 73856093) ^ (obs.row * 19349663)) >>> 0) / 4294967296;
+        const hash2 = (((obs.col * 83492791) ^ (obs.row * 2971215073)) >>> 0) / 4294967296;
+        const baseScale = (def?.scale ?? 1) * (0.94 + hash2 * 0.14);
+
+        const holder = new THREE.Group();
+        holder.name = `farm_obstacle_${obs.col}_${obs.row}`;
+        holder.position.set(obs.col + 0.5, 0, obs.row + 0.5);
+
+        let modelRoot: THREE.Object3D;
+        if (protoEntry) {
+          const cloned = protoEntry.root.clone(true);
+          cloned.traverse((node) => {
+            if (node instanceof THREE.Mesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          modelRoot = cloned;
+        } else {
+          const fallbackGeo = new THREE.DodecahedronGeometry(0.42, 0);
+          fallbackGeo.translate(0, 0.36, 0);
+          modelRoot = new THREE.Mesh(
+            fallbackGeo,
+            new THREE.MeshStandardMaterial({ color: '#6b757d', roughness: 0.9 }),
+          );
+          modelRoot.castShadow = true;
+          modelRoot.receiveShadow = true;
+        }
+        modelRoot.rotation.y = Math.floor(hash * 6) * (Math.PI / 3);
+        modelRoot.scale.set(baseScale, baseScale, baseScale);
+        holder.add(modelRoot);
+
+        const topY = (protoEntry?.topY ?? 0.9) * baseScale;
+        const barGroup = new THREE.Group();
+        barGroup.position.set(0, Math.max(0.75, topY + 0.24), 0.08);
+        barGroup.rotation.x = -0.5;
+        const frameMesh = new THREE.Mesh(this.hpBarFrameGeo, this.hpBarFrameMat);
+        frameMesh.renderOrder = 9;
+        const bgMesh = new THREE.Mesh(this.hpBarBgGeo, this.hpBarBgMat);
+        bgMesh.position.z = 0.003;
+        bgMesh.renderOrder = 10;
+        const fillMesh = new THREE.Mesh(this.hpBarFillGeo, this.hpBarFillHighMat);
+        fillMesh.position.z = 0.006;
+        fillMesh.renderOrder = 11;
+        barGroup.add(frameMesh);
+        barGroup.add(bgMesh);
+        barGroup.add(fillMesh);
+        holder.add(barGroup);
+
+        this.group.add(holder);
+        this.assets.registerObject3D(holder, 'scene');
+
+        visual = {
+          holder,
+          modelRoot,
+          baseScale,
+          barGroup,
+          fillMesh,
+          obstacleId: obs.obstacleId,
+          hp: obs.hp,
+          maxHp: obs.maxHp,
+          hitTimer: 0,
+        };
+        this.obstacles.set(key, visual);
+      }
+
+      visual.holder.visible = true;
+      visual.hp = obs.hp;
+      visual.maxHp = Math.max(1, obs.maxHp);
+      const ratio = Math.max(0.05, Math.min(1, visual.hp / visual.maxHp));
+      visual.fillMesh.scale.x = ratio;
+      visual.fillMesh.position.x = -0.38 * (1 - ratio);
+      visual.fillMesh.material =
+        ratio > 0.6
+          ? this.hpBarFillHighMat
+          : ratio > 0.3
+            ? this.hpBarFillMidMat
+            : this.hpBarFillLowMat;
+    }
+
+    for (const [key, visual] of this.obstacles.entries()) {
+      if (!activeKeys.has(key)) {
+        visual.holder.visible = false;
+      }
+    }
+    this.refreshObstacleBarVisibility();
+  }
+
+  private refreshObstacleBarVisibility(): void {
+    const showHoverBar = this.activeTool === 'pickaxe';
+    for (const [key, visual] of this.obstacles.entries()) {
+      if (!visual.holder.visible) {
+        visual.barGroup.visible = false;
+        continue;
+      }
+      const damaged = visual.hp < visual.maxHp;
+      const hoveredPickaxe = showHoverBar && this.hoveredKey === key;
+      visual.barGroup.visible = damaged || hoveredPickaxe;
+    }
+  }
+
+  setActiveTool(tool: FarmToolKind | null): void {
+    if (this.activeTool === tool) return;
+    this.activeTool = tool;
+    this.refreshObstacleBarVisibility();
+  }
+
+  triggerObstacleHit(col: number, row: number): void {
+    const visual = this.obstacles.get(plotKey(col, row));
+    if (visual && visual.holder.visible) {
+      visual.hitTimer = 0.2;
+    }
+  }
+
   setHoveredTile(col: number | null, row: number | null): void {
     if (col === null || row === null) {
       this.hoverReticle.visible = false;
+      this.hoveredKey = null;
+      this.refreshObstacleBarVisibility();
       return;
     }
     this.hoverReticle.position.set(col + 0.5, 0.025, row + 0.5);
     this.hoverReticle.visible = true;
+    this.hoveredKey = plotKey(col, row);
+    this.refreshObstacleBarVisibility();
   }
 
   /**
@@ -469,7 +711,7 @@ export class FarmGridRenderer {
         }
 
         if (mode === 'add') {
-          const valid = grid.isZoneable(c, r);
+          const valid = grid.isZoneable(c, r) && !grid.hasWeed(c, r) && !grid.hasObstacle(c, r);
           mesh.material = valid ? this.zoneValidMat : this.zoneInvalidMat;
         } else {
           const plot = grid.getPlot(c, r);
@@ -510,6 +752,23 @@ export class FarmGridRenderer {
     for (const visual of this.weeds.values()) {
       if (!visual.mesh.visible) continue;
       visual.mesh.rotation.z = Math.sin(swayTime + visual.phase) * 0.055;
+    }
+
+    for (const visual of this.obstacles.values()) {
+      if (!visual.holder.visible || visual.hitTimer <= 0) continue;
+      visual.hitTimer = Math.max(0, visual.hitTimer - dt);
+      if (visual.hitTimer <= 0) {
+        visual.modelRoot.rotation.z = 0;
+        visual.modelRoot.scale.set(visual.baseScale, visual.baseScale, visual.baseScale);
+      } else {
+        const decay = visual.hitTimer / 0.2;
+        visual.modelRoot.rotation.z = Math.sin(visual.hitTimer * 50) * 0.14 * decay;
+        visual.modelRoot.scale.set(
+          visual.baseScale * (1 + 0.08 * decay),
+          visual.baseScale * (1 - 0.12 * decay),
+          visual.baseScale * (1 + 0.08 * decay),
+        );
+      }
     }
   }
 }

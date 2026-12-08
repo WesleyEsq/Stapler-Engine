@@ -269,10 +269,19 @@ export function validateGameManifest(raw: unknown): GameManifest {
     if (
       theme.simHudLayout !== undefined &&
       theme.simHudLayout !== 'classic' &&
-      theme.simHudLayout !== 'top_icons'
+      theme.simHudLayout !== 'top_icons' &&
+      theme.simHudLayout !== 'bottom_hotbar'
     ) {
       throw new ManifestValidationError(
-        'GameManifest.uiTheme.simHudLayout must be "classic" or "top_icons" when provided.',
+        'GameManifest.uiTheme.simHudLayout must be "classic", "top_icons", or "bottom_hotbar" when provided.',
+      );
+    }
+    if (
+      theme.simHudUtilityDock !== undefined &&
+      typeof theme.simHudUtilityDock !== 'boolean'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.uiTheme.simHudUtilityDock must be a boolean when provided.',
       );
     }
     if (theme.fontFaces !== undefined) {
@@ -325,6 +334,7 @@ export function validateGameManifest(raw: unknown): GameManifest {
         'slot',
         'slotActive',
         'dialogueBox',
+        'hudDialFrame',
       ]) {
         validateNineSlice(sprites[key], `uiTheme.sprites.${key}`);
       }
@@ -354,6 +364,31 @@ export function validateGameManifest(raw: unknown): GameManifest {
           );
         }
       }
+      for (const barKey of ['staminaBar', 'healthBar'] as const) {
+        const bar = sprites[barKey];
+        if (bar !== undefined) {
+          if (!isRecord(bar)) {
+            throw new ManifestValidationError(
+              `GameManifest.uiTheme.sprites.${barKey} must be an object.`,
+            );
+          }
+          if (bar.track === undefined) {
+            throw new ManifestValidationError(
+              `GameManifest.uiTheme.sprites.${barKey}.track is required.`,
+            );
+          }
+          if (bar.fill === undefined) {
+            throw new ManifestValidationError(
+              `GameManifest.uiTheme.sprites.${barKey}.fill is required.`,
+            );
+          }
+          validateNineSlice(bar.track, `uiTheme.sprites.${barKey}.track`);
+          validateNineSlice(bar.fill, `uiTheme.sprites.${barKey}.fill`);
+          if (bar.iconUrl !== undefined) {
+            assertNonEmptyString(bar.iconUrl, `uiTheme.sprites.${barKey}.iconUrl`);
+          }
+        }
+      }
       if (sprites.cursor !== undefined) {
         if (!isRecord(sprites.cursor)) {
           throw new ManifestValidationError(
@@ -373,6 +408,26 @@ export function validateGameManifest(raw: unknown): GameManifest {
             );
           }
         }
+      }
+      if (sprites.hudIcons !== undefined) {
+        if (!isRecord(sprites.hudIcons)) {
+          throw new ManifestValidationError(
+            'GameManifest.uiTheme.sprites.hudIcons must be an object.',
+          );
+        }
+        for (const [iconKey, iconVal] of Object.entries(sprites.hudIcons)) {
+          if (iconVal !== undefined) {
+            assertNonEmptyString(iconVal, `uiTheme.sprites.hudIcons.${iconKey}`);
+          }
+        }
+      }
+      if (
+        sprites.hudIconsPixelArt !== undefined &&
+        typeof sprites.hudIconsPixelArt !== 'boolean'
+      ) {
+        throw new ManifestValidationError(
+          'GameManifest.uiTheme.sprites.hudIconsPixelArt must be a boolean when provided.',
+        );
       }
     }
   }
@@ -482,12 +537,26 @@ export function validateGameManifest(raw: unknown): GameManifest {
     assertNonNegativeNumber(sim.startingMoney, 'simulation.startingMoney');
     assertPositiveNumber(sim.maxStamina, 'simulation.maxStamina');
     assertNonNegativeNumber(sim.startingStamina, 'simulation.startingStamina');
+    if (sim.maxHealth !== undefined) {
+      assertPositiveNumber(sim.maxHealth, 'simulation.maxHealth');
+    }
+    if (sim.startingHealth !== undefined) {
+      assertNonNegativeNumber(sim.startingHealth, 'simulation.startingHealth');
+    }
     if (
       sim.enableMonthlyQuota !== undefined &&
       typeof sim.enableMonthlyQuota !== 'boolean'
     ) {
       throw new ManifestValidationError(
         'GameManifest.simulation.enableMonthlyQuota must be a boolean when provided.',
+      );
+    }
+    if (
+      sim.enableSmartTool !== undefined &&
+      typeof sim.enableSmartTool !== 'boolean'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.simulation.enableSmartTool must be a boolean when provided.',
       );
     }
     const quotaEnabled =
@@ -608,6 +677,210 @@ export function validateGameManifest(raw: unknown): GameManifest {
           throw new ManifestValidationError(
             `GameManifest.simulation.crops.${cropKey}.stageSpriteId "${sid}" does not exist in sprites.`,
           );
+        }
+      }
+    }
+
+    let totalSlots = 32;
+    if (sim.inventory !== undefined) {
+      if (!isRecord(sim.inventory)) {
+        throw new ManifestValidationError('GameManifest.simulation.inventory must be an object.');
+      }
+      const slots = assertPositiveNumber(sim.inventory.slots, 'simulation.inventory.slots');
+      const hotbarSlots = assertPositiveNumber(
+        sim.inventory.hotbarSlots,
+        'simulation.inventory.hotbarSlots',
+      );
+      if (!Number.isInteger(slots) || !Number.isInteger(hotbarSlots)) {
+        throw new ManifestValidationError(
+          'GameManifest.simulation.inventory.slots and hotbarSlots must be integers.',
+        );
+      }
+      if (hotbarSlots > slots) {
+        throw new ManifestValidationError(
+          'GameManifest.simulation.inventory.hotbarSlots cannot exceed simulation.inventory.slots.',
+        );
+      }
+      if (sim.inventory.defaultMaxStack !== undefined) {
+        const dms = assertPositiveNumber(
+          sim.inventory.defaultMaxStack,
+          'simulation.inventory.defaultMaxStack',
+        );
+        if (!Number.isInteger(dms)) {
+          throw new ManifestValidationError(
+            'GameManifest.simulation.inventory.defaultMaxStack must be an integer >= 1.',
+          );
+        }
+      }
+      totalSlots = slots;
+    }
+
+    const validCategories = new Set([
+      'tool',
+      'seed',
+      'produce',
+      'weapon',
+      'placeable',
+      'consumable',
+      'material',
+    ]);
+    const validToolKinds = new Set(['smart', 'hoe', 'water', 'harvest', 'pickaxe', 'zone']);
+    const validObstacleTools = new Set(['pickaxe', 'hoe', 'harvest']);
+
+    if (sim.obstacles !== undefined) {
+      if (!isRecord(sim.obstacles)) {
+        throw new ManifestValidationError('GameManifest.simulation.obstacles must be an object.');
+      }
+      for (const [obsKey, obsVal] of Object.entries(sim.obstacles)) {
+        if (!isRecord(obsVal)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.obstacles.${obsKey} must be an object.`,
+          );
+        }
+        const id = assertNonEmptyString(obsVal.id, `simulation.obstacles.${obsKey}.id`);
+        if (id !== obsKey) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.obstacles.${obsKey}.id ("${id}") must match its key "${obsKey}".`,
+          );
+        }
+        assertNonEmptyString(obsVal.nameKey, `simulation.obstacles.${obsKey}.nameKey`);
+        assertNonEmptyString(obsVal.modelUrl, `simulation.obstacles.${obsKey}.modelUrl`);
+        assertPositiveNumber(obsVal.maxHp, `simulation.obstacles.${obsKey}.maxHp`);
+        assertNonNegativeNumber(obsVal.staminaCost, `simulation.obstacles.${obsKey}.staminaCost`);
+        if (obsVal.scale !== undefined) {
+          assertPositiveNumber(obsVal.scale, `simulation.obstacles.${obsKey}.scale`);
+        }
+        if (obsVal.damagePerHit !== undefined) {
+          assertPositiveNumber(obsVal.damagePerHit, `simulation.obstacles.${obsKey}.damagePerHit`);
+        }
+        if (
+          obsVal.requiredTool !== undefined &&
+          (typeof obsVal.requiredTool !== 'string' || !validObstacleTools.has(obsVal.requiredTool))
+        ) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.obstacles.${obsKey}.requiredTool must be 'pickaxe', 'hoe', or 'harvest'.`,
+          );
+        }
+      }
+    }
+
+    if (sim.obstaclePalette !== undefined) {
+      if (!Array.isArray(sim.obstaclePalette)) {
+        throw new ManifestValidationError(
+          'GameManifest.simulation.obstaclePalette must be an array of obstacle IDs.',
+        );
+      }
+      for (let i = 0; i < sim.obstaclePalette.length; i += 1) {
+        const oid = assertNonEmptyString(
+          sim.obstaclePalette[i],
+          `simulation.obstaclePalette[${i}]`,
+        );
+        if (!isRecord(sim.obstacles) || !(oid in sim.obstacles)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.obstaclePalette[${i}] ("${oid}") does not exist in simulation.obstacles.`,
+          );
+        }
+      }
+    }
+
+    if (sim.items !== undefined) {
+      if (!isRecord(sim.items)) {
+        throw new ManifestValidationError('GameManifest.simulation.items must be an object.');
+      }
+      for (const [itemKey, itemVal] of Object.entries(sim.items)) {
+        if (!isRecord(itemVal)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.items.${itemKey} must be an object.`,
+          );
+        }
+        const id = assertNonEmptyString(itemVal.id, `simulation.items.${itemKey}.id`);
+        if (id !== itemKey) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.items.${itemKey}.id ("${id}") must match its key "${itemKey}".`,
+          );
+        }
+        assertNonEmptyString(itemVal.nameKey, `simulation.items.${itemKey}.nameKey`);
+        if (typeof itemVal.category !== 'string' || !validCategories.has(itemVal.category)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.items.${itemKey}.category must be a valid ItemCategory.`,
+          );
+        }
+        if (itemVal.maxStack !== undefined) {
+          const ms = assertPositiveNumber(
+            itemVal.maxStack,
+            `simulation.items.${itemKey}.maxStack`,
+          );
+          if (!Number.isInteger(ms)) {
+            throw new ManifestValidationError(
+              `GameManifest.simulation.items.${itemKey}.maxStack must be an integer >= 1.`,
+            );
+          }
+        }
+        if (itemVal.toolKind !== undefined) {
+          if (typeof itemVal.toolKind !== 'string' || !validToolKinds.has(itemVal.toolKind)) {
+            throw new ManifestValidationError(
+              `GameManifest.simulation.items.${itemKey}.toolKind must be a valid FarmToolKind (excluding 'seed').`,
+            );
+          }
+        }
+        if (itemVal.cropId !== undefined) {
+          const cid = assertNonEmptyString(itemVal.cropId, `simulation.items.${itemKey}.cropId`);
+          if (!(cid in sim.crops)) {
+            throw new ManifestValidationError(
+              `GameManifest.simulation.items.${itemKey}.cropId "${cid}" does not exist in simulation.crops.`,
+            );
+          }
+        }
+        if (itemVal.locked !== undefined && typeof itemVal.locked !== 'boolean') {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.items.${itemKey}.locked must be a boolean when provided.`,
+          );
+        }
+      }
+    }
+
+    if (sim.startingSlots !== undefined) {
+      if (!Array.isArray(sim.startingSlots)) {
+        throw new ManifestValidationError(
+          'GameManifest.simulation.startingSlots must be an array when provided.',
+        );
+      }
+      for (let i = 0; i < sim.startingSlots.length; i += 1) {
+        const entry = sim.startingSlots[i];
+        if (!isRecord(entry)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.startingSlots[${i}] must be an object.`,
+          );
+        }
+        const itemId = assertNonEmptyString(
+          entry.itemId,
+          `simulation.startingSlots[${i}].itemId`,
+        );
+        if (isRecord(sim.items) && !(itemId in sim.items)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.startingSlots[${i}].itemId "${itemId}" does not exist in simulation.items.`,
+          );
+        }
+        const qty = assertPositiveNumber(
+          entry.quantity,
+          `simulation.startingSlots[${i}].quantity`,
+        );
+        if (!Number.isInteger(qty)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.startingSlots[${i}].quantity must be an integer >= 1.`,
+          );
+        }
+        if (entry.slot !== undefined) {
+          if (
+            typeof entry.slot !== 'number' ||
+            !Number.isInteger(entry.slot) ||
+            entry.slot < 0 ||
+            entry.slot >= totalSlots
+          ) {
+            throw new ManifestValidationError(
+              `GameManifest.simulation.startingSlots[${i}].slot must be an integer in 0..${totalSlots - 1}.`,
+            );
+          }
         }
       }
     }

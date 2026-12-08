@@ -136,6 +136,7 @@ export function parseTiledMap(
   const collisionFlags = new Uint8Array(total);
   let farmableTiles: Uint8Array | undefined;
   let initialWeeds: Uint8Array | undefined;
+  let initialObstacles: Uint8Array | undefined;
 
   const floorLayer = layers.find((l) => l.type === 'tilelayer' && l.name === 'floor');
   if (!floorLayer || !Array.isArray(floorLayer.data)) {
@@ -183,6 +184,17 @@ export function parseTiledMap(
       const val = (weedsLayer.data[i] ?? 0) & TILED_GID_MASK;
       if (val > 0) {
         initialWeeds[i] = Math.min(255, val);
+      }
+    }
+  }
+
+  const obstaclesLayer = layers.find((l) => l.type === 'tilelayer' && l.name === 'obstacles');
+  if (obstaclesLayer && Array.isArray(obstaclesLayer.data)) {
+    initialObstacles = new Uint8Array(total);
+    for (let i = 0; i < Math.min(total, obstaclesLayer.data.length); i += 1) {
+      const val = (obstaclesLayer.data[i] ?? 0) & TILED_GID_MASK;
+      if (val > 0) {
+        initialObstacles[i] = Math.min(255, val);
       }
     }
   }
@@ -478,6 +490,7 @@ export function parseTiledMap(
     collisionFlags,
     ...(farmableTiles ? { farmableTiles } : {}),
     ...(initialWeeds ? { initialWeeds } : {}),
+    ...(initialObstacles ? { initialObstacles } : {}),
     walls,
     wallTextureId: asOptionalString(mapProps.wallTextureId),
     floorPrimaryColor: asOptionalString(mapProps.floorPrimaryColor),

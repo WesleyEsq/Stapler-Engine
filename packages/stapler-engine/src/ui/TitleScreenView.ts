@@ -37,6 +37,12 @@ export class TitleScreenView {
 
   private readonly backdropEl: HTMLDivElement;
   private readonly contentEl: HTMLDivElement;
+  private readonly heroEl: HTMLDivElement;
+  private readonly logoImgEl: HTMLImageElement | null = null;
+  private readonly headingEl: HTMLHeadingElement | null = null;
+  private readonly subtitleEl: HTMLDivElement | null = null;
+  private readonly panelEl: HTMLDivElement;
+  private readonly footerEl: HTMLDivElement | null = null;
   private currentSettings: UserSettings | null = null;
   private currentSaves = new Map<number | 'autosave', SaveSlotData>();
   private activeView: TitleSubView = 'root';
@@ -73,6 +79,45 @@ export class TitleScreenView {
 
     this.contentEl = document.createElement('div');
     this.contentEl.className = 'stapler-title-content';
+
+    this.heroEl = document.createElement('div');
+    this.heroEl.className = 'stapler-title-hero';
+    if (this.config.logoUrl) {
+      const logo = document.createElement('img');
+      logo.className = `stapler-title-logo ${this.config.logoPixelArt ? 'is-pixel-art' : ''}`.trim();
+      logo.src = this.config.logoUrl;
+      logo.alt = '';
+      this.logoImgEl = logo;
+      this.heroEl.appendChild(logo);
+    } else {
+      const h1 = document.createElement('h1');
+      h1.className = 'stapler-title-heading';
+      h1.dataset.testid = 'title-heading';
+      this.headingEl = h1;
+      this.heroEl.appendChild(h1);
+    }
+
+    if (this.config.subtitleKey) {
+      const sub = document.createElement('div');
+      const styleClass = this.config.subtitleStyle === 'splash' ? 'is-splash' : 'is-banner';
+      sub.className = `stapler-title-subtitle ${styleClass}`;
+      sub.dataset.testid = 'title-subtitle';
+      this.subtitleEl = sub;
+      this.heroEl.appendChild(sub);
+    }
+
+    this.panelEl = document.createElement('div');
+    this.panelEl.className = 'stapler-title-panel is-root';
+
+    this.contentEl.append(this.heroEl, this.panelEl);
+
+    if (this.config.versionText) {
+      const footer = document.createElement('div');
+      footer.className = 'stapler-title-footer';
+      footer.textContent = this.config.versionText;
+      this.footerEl = footer;
+      this.contentEl.appendChild(footer);
+    }
 
     this.element.append(this.backdropEl, this.contentEl);
     options.parent.appendChild(this.element);
@@ -150,45 +195,29 @@ export class TitleScreenView {
   render(): void {
     if (!this.currentSettings) return;
     const t = (key: string, fallback: string): string => this.i18n.getUi(key, fallback);
+    const isSub = this.activeView !== 'root';
 
-    this.contentEl.innerHTML = '';
+    this.contentEl.classList.toggle('is-subview', isSub);
     this.rootButtons = [];
 
-    // Header / Logo banner
-    const hero = document.createElement('div');
-    hero.className = 'stapler-title-hero';
-
-    if (this.config.logoUrl) {
-      const logo = document.createElement('img');
-      logo.className = `stapler-title-logo ${this.config.logoPixelArt ? 'is-pixel-art' : ''}`;
-      logo.src = this.config.logoUrl;
-      logo.alt = t(this.config.titleKey, 'Game Title');
-      hero.appendChild(logo);
-    } else {
-      const h1 = document.createElement('h1');
-      h1.className = 'stapler-title-heading';
-      h1.dataset.testid = 'title-heading';
-      h1.textContent = t(this.config.titleKey, 'Stapler Engine');
-      hero.appendChild(h1);
+    if (this.logoImgEl) {
+      this.logoImgEl.alt = t(this.config.titleKey, 'Game Title');
     }
-
-    if (this.config.subtitleKey) {
+    if (this.headingEl) {
+      this.headingEl.textContent = t(this.config.titleKey, 'Stapler Engine');
+    }
+    if (this.subtitleEl && this.config.subtitleKey) {
       const subText = t(this.config.subtitleKey, '');
-      if (subText.length > 0) {
-        const sub = document.createElement('div');
-        const styleClass = this.config.subtitleStyle === 'splash' ? 'is-splash' : 'is-banner';
-        sub.className = `stapler-title-subtitle ${styleClass}`;
-        sub.dataset.testid = 'title-subtitle';
-        sub.textContent = subText;
-        hero.appendChild(sub);
-      }
+      this.subtitleEl.textContent = subText;
+      this.subtitleEl.hidden = subText.length === 0;
+    }
+    if (this.footerEl && this.config.versionText) {
+      this.footerEl.textContent = this.config.versionText;
     }
 
-    this.contentEl.appendChild(hero);
-
-    // Panel (Level 1 compact vertical menu OR Level 2 submenu)
-    const panel = document.createElement('div');
-    panel.className = `stapler-title-panel ${this.activeView === 'root' ? 'is-root' : 'is-subview'}`;
+    const panel = this.panelEl;
+    panel.className = `stapler-title-panel ${isSub ? 'is-subview' : 'is-root'}`;
+    panel.innerHTML = '';
 
     if (this.activeView === 'root') {
       this.renderRootMenu(panel, t);
@@ -239,15 +268,6 @@ export class TitleScreenView {
       }
       body.appendChild(list);
       panel.appendChild(body);
-    }
-
-    this.contentEl.appendChild(panel);
-
-    if (this.config.versionText) {
-      const footer = document.createElement('div');
-      footer.className = 'stapler-title-footer';
-      footer.textContent = this.config.versionText;
-      this.contentEl.appendChild(footer);
     }
   }
 

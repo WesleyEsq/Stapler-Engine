@@ -103,6 +103,8 @@ export { LoadingView } from './ui/LoadingView';
 export { SimulationHudView } from './ui/SimulationHudView';
 export type { SimulationHudCallbacks, SimulationHudViewOptions } from './ui/SimulationHudView';
 
+export { Inventory } from './simulation/Inventory';
+export type { InventoryAddResult, InventoryOptions } from './simulation/Inventory';
 export { FarmGrid, plotKey } from './simulation/FarmGrid';
 export type { FarmPlotMutationReason, FarmPlotMutationResult, ZoneRectResult } from './simulation/FarmGrid';
 export { MarketBoard } from './simulation/MarketBoard';

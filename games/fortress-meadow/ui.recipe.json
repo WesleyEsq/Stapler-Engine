@@ -72,16 +72,68 @@
       "id": "coin_icon",
       "mode": "crop",
       "source": "UI Sprites/Icons/special icons/coins.png",
-      "crop": [5, 20, 27, 45],
+      "crop": [101, 21, 123, 44],
       "out": "public/assets/ui/coin.png",
       "publicUrl": "/assets/ui/coin.png"
     },
     {
-      "id": "stamina_circle",
-      "mode": "copy",
-      "source": "UI Sprites/Other UI sprites/Stamina circle with black outline sprite sheet .png",
-      "out": "public/assets/ui/stamina_circle.png",
-      "publicUrl": "/assets/ui/stamina_circle.png"
+      "id": "hud_dial_frame",
+      "mode": "crop",
+      "source": "UI Sprites/Dialouge UI/Character Backdrop-frame/backdrops_b1.png",
+      "crop": [9, 9, 39, 39],
+      "out": "public/assets/ui/hud_dial_frame.png",
+      "publicUrl": "/assets/ui/hud_dial_frame.png"
+    },
+    {
+      "id": "stamina_bar_track",
+      "mode": "crop",
+      "source": "UI Sprites/ALL UI ASSETS on one sheet.png",
+      "crop": [535, 289, 569, 302],
+      "out": "public/assets/ui/stamina_bar_track.png",
+      "publicUrl": "/assets/ui/stamina_bar_track.png"
+    },
+    {
+      "id": "stamina_bar_fill",
+      "mode": "crop",
+      "source": "UI Sprites/ALL UI ASSETS on one sheet.png",
+      "crop": [584, 291, 614, 299],
+      "out": "public/assets/ui/stamina_bar_fill.png",
+      "publicUrl": "/assets/ui/stamina_bar_fill.png"
+    },
+    {
+      "id": "icon_stamina",
+      "mode": "crop",
+      "source": "UI Sprites/Icons/All Icons.png",
+      "crop": [17, 227, 31, 239],
+      "paletteMap": {
+        "#78a158": "#3b6120",
+        "#fbfbf6": "#a6cf6b"
+      },
+      "scale": 2,
+      "out": "public/assets/ui/icon_stamina.png",
+      "publicUrl": "/assets/ui/icon_stamina.png"
+    },
+    {
+      "id": "health_bar_fill",
+      "mode": "crop",
+      "source": "UI Sprites/ALL UI ASSETS on one sheet.png",
+      "crop": [584, 291, 614, 299],
+      "paletteMap": {
+        "#d2e077": "#f89d93",
+        "#c0d470": "#ee827c",
+        "#a4c263": "#d97575",
+        "#8db15d": "#c86565"
+      },
+      "out": "public/assets/ui/health_bar_fill.png",
+      "publicUrl": "/assets/ui/health_bar_fill.png"
+    },
+    {
+      "id": "icon_heart",
+      "mode": "crop",
+      "source": "UI Sprites/Icons/special icons/Hearts in wood.png",
+      "crop": [4, 36, 28, 59],
+      "out": "public/assets/ui/icon_heart.png",
+      "publicUrl": "/assets/ui/icon_heart.png"
     },
     {
       "id": "cursor_arrow",
@@ -92,18 +144,74 @@
       "publicUrl": "/assets/ui/cursor_arrow.png"
     },
     {
-      "id": "font_body",
-      "mode": "copy",
-      "source": "fonts/Font files TTF/pixelFont-7-8x14-sproutLands.ttf",
-      "out": "public/assets/fonts/sprout_body.ttf",
-      "publicUrl": "/assets/fonts/sprout_body.ttf"
+      "id": "icon_hoe",
+      "mode": "crop",
+      "sourceDir": "asset-src/icons/16x16 Pixel Art Item Icons",
+      "source": "16x16 items sheet.png",
+      "crop": [32, 160, 48, 176],
+      "scale": 3,
+      "out": "public/assets/ui/icon_hoe.png",
+      "publicUrl": "/assets/ui/icon_hoe.png"
     },
     {
-      "id": "font_title",
-      "mode": "copy",
-      "source": "fonts/Font files TTF/pixelFont-4-7x7-sproutLands.ttf",
-      "out": "public/assets/fonts/sprout_title.ttf",
-      "publicUrl": "/assets/fonts/sprout_title.ttf"
+      "id": "icon_seeds",
+      "mode": "crop",
+      "sourceDir": "asset-src/icons/16x16 Pixel Art Item Icons",
+      "source": "16x16 items sheet.png",
+      "crop": [320, 64, 336, 80],
+      "scale": 3,
+      "out": "public/assets/ui/icon_seeds.png",
+      "publicUrl": "/assets/ui/icon_seeds.png"
+    },
+    {
+      "id": "icon_water",
+      "mode": "crop",
+      "sourceDir": "asset-src/icons/16x16 Pixel Art Item Icons",
+      "source": "16x16 items sheet.png",
+      "crop": [336, 96, 352, 112],
+      "scale": 3,
+      "out": "public/assets/ui/icon_water.png",
+      "publicUrl": "/assets/ui/icon_water.png"
+    },
+    {
+      "id": "icon_harvest",
+      "mode": "crop",
+      "sourceDir": "asset-src/icons/16x16 Pixel Art Item Icons",
+      "source": "16x16 items sheet.png",
+      "crop": [240, 128, 256, 144],
+      "scale": 3,
+      "out": "public/assets/ui/icon_harvest.png",
+      "publicUrl": "/assets/ui/icon_harvest.png"
+    },
+    {
+      "id": "icon_pickaxe",
+      "mode": "crop",
+      "sourceDir": "asset-src/icons/16x16 Pixel Art Item Icons",
+      "source": "16x16 items sheet.png",
+      "crop": [32, 80, 48, 96],
+      "scale": 3,
+      "out": "public/assets/ui/icon_pickaxe.png",
+      "publicUrl": "/assets/ui/icon_pickaxe.png"
+    },
+    {
+      "id": "icon_zone",
+      "mode": "crop",
+      "sourceDir": "asset-src/icons/16x16 Pixel Art Item Icons",
+      "source": "16x16 items sheet.png",
+      "crop": [352, 48, 368, 64],
+      "scale": 3,
+      "out": "public/assets/ui/icon_zone.png",
+      "publicUrl": "/assets/ui/icon_zone.png"
+    },
+    {
+      "id": "icon_onion",
+      "mode": "crop",
+      "sourceDir": "public/assets/sprites",
+      "source": "onion_stages.png",
+      "crop": [48, 0, 64, 16],
+      "scale": 3,
+      "out": "public/assets/ui/icon_onion.png",
+      "publicUrl": "/assets/ui/icon_onion.png"
     }
   ]
 }
