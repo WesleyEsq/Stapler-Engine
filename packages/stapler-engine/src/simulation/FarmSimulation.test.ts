@@ -205,4 +205,38 @@ describe('FarmSimulation', () => {
     expect(sim.getMoney()).toBe(15);
     expect(sim.getRunStatus()).toBe('playing');
   });
+
+  it('mows clearable weeds on non-farmable and farmable tiles and persists cleared state in snapshots', () => {
+    const sim = new FarmSimulation(createTestSimConfig({ enableMonthlyQuota: false }));
+    const farmMask = new Uint8Array(4 * 4);
+    farmMask[1 * 4 + 1] = 1; // (1,1) farmable
+    const weedMask = new Uint8Array(4 * 4);
+    weedMask[1 * 4 + 1] = 1; // weed on farmable tile
+    weedMask[0 * 4 + 3] = 2; // weed on non-farmable meadow tile
+
+    sim.bindFarmableGrid(4, 4, farmMask);
+    sim.bindInitialWeeds(4, 4, weedMask);
+    expect(sim.grid.getWeedCount()).toBe(2);
+
+    // Mowing non-farmable meadow weed succeeds at 0 stamina by default
+    const mowMeadow = sim.performPlotAction(3, 0, 'smart');
+    expect(mowMeadow.ok).toBe(true);
+    expect(mowMeadow.action).toBe('clear_weed');
+    expect(sim.grid.hasWeed(3, 0)).toBe(false);
+    expect(sim.getWeedsCleared()).toBe(1);
+
+    // Smart tool clears weed on farmable plot before tilling
+    const mowPlot = sim.performPlotAction(1, 1, 'smart');
+    expect(mowPlot.action).toBe('clear_weed');
+    expect(sim.performPlotAction(1, 1, 'smart').action).toBe('hoe');
+
+    // Save & reload preserves cleared weeds without re-spawning from initialWeeds
+    const snap = sim.toSnapshot();
+    const restored = new FarmSimulation(createTestSimConfig({ enableMonthlyQuota: false }));
+    restored.bindFarmableGrid(4, 4, farmMask);
+    restored.loadSnapshot(snap);
+    restored.bindInitialWeeds(4, 4, weedMask);
+    expect(restored.grid.getWeedCount()).toBe(0);
+    expect(restored.getWeedsCleared()).toBe(2);
+  });
 });

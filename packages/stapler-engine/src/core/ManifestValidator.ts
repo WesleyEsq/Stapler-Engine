@@ -87,6 +87,73 @@ export function validateGameManifest(raw: unknown): GameManifest {
         );
       }
       assertPositiveNumber(envVal.camera.fov, `environments.${envKey}.camera.fov`);
+      if (envVal.floorTileset !== undefined && isRecord(envVal.floorTileset)) {
+        const ft = envVal.floorTileset;
+        if (ft.edgeOverhangs !== undefined) {
+          if (!Array.isArray(ft.edgeOverhangs)) {
+            throw new ManifestValidationError(
+              `GameManifest.environments.${envKey}.floorTileset.edgeOverhangs must be an array.`,
+            );
+          }
+          for (let i = 0; i < ft.edgeOverhangs.length; i += 1) {
+            const rule = ft.edgeOverhangs[i];
+            if (!isRecord(rule)) {
+              throw new ManifestValidationError(
+                `GameManifest.environments.${envKey}.floorTileset.edgeOverhangs[${i}] must be an object.`,
+              );
+            }
+            if (
+              !Array.isArray(rule.fromGids) ||
+              rule.fromGids.length === 0 ||
+              !rule.fromGids.every((n) => typeof n === 'number' && Number.isInteger(n) && n > 0)
+            ) {
+              throw new ManifestValidationError(
+                `GameManifest.environments.${envKey}.floorTileset.edgeOverhangs[${i}].fromGids must be a non-empty array of positive integers.`,
+              );
+            }
+            if (
+              !Array.isArray(rule.overGids) ||
+              rule.overGids.length === 0 ||
+              !rule.overGids.every((n) => typeof n === 'number' && Number.isInteger(n) && n > 0)
+            ) {
+              throw new ManifestValidationError(
+                `GameManifest.environments.${envKey}.floorTileset.edgeOverhangs[${i}].overGids must be a non-empty array of positive integers.`,
+              );
+            }
+            if (rule.depth !== undefined) {
+              assertPositiveNumber(
+                rule.depth,
+                `environments.${envKey}.floorTileset.edgeOverhangs[${i}].depth`,
+              );
+            }
+            if (
+              rule.style !== undefined &&
+              rule.style !== 'scalloped' &&
+              rule.style !== 'jagged' &&
+              rule.style !== 'soft'
+            ) {
+              throw new ManifestValidationError(
+                `GameManifest.environments.${envKey}.floorTileset.edgeOverhangs[${i}].style must be "scalloped", "jagged", or "soft".`,
+              );
+            }
+          }
+        }
+      }
+      if (envVal.fog !== undefined) {
+        if (!isRecord(envVal.fog)) {
+          throw new ManifestValidationError(
+            `GameManifest.environments.${envKey}.fog must be an object.`,
+          );
+        }
+        assertNonEmptyString(envVal.fog.color, `environments.${envKey}.fog.color`);
+        const near = assertNonNegativeNumber(envVal.fog.near, `environments.${envKey}.fog.near`);
+        const far = assertPositiveNumber(envVal.fog.far, `environments.${envKey}.fog.far`);
+        if (far <= near) {
+          throw new ManifestValidationError(
+            `GameManifest.environments.${envKey}.fog.far must be greater than fog.near.`,
+          );
+        }
+      }
     }
   }
   if (!(initialEnvironmentId in raw.environments)) {
@@ -263,6 +330,31 @@ export function validateGameManifest(raw: unknown): GameManifest {
         );
       }
     }
+    if (ts.cameraOffset !== undefined) {
+      if (
+        !Array.isArray(ts.cameraOffset) ||
+        ts.cameraOffset.length !== 3 ||
+        !ts.cameraOffset.every((n) => typeof n === 'number' && Number.isFinite(n))
+      ) {
+        throw new ManifestValidationError(
+          'GameManifest.titleScreen.cameraOffset must be a [x, y, z] tuple of finite numbers.',
+        );
+      }
+    }
+    if (ts.lookAtOffset !== undefined) {
+      if (
+        !Array.isArray(ts.lookAtOffset) ||
+        ts.lookAtOffset.length !== 3 ||
+        !ts.lookAtOffset.every((n) => typeof n === 'number' && Number.isFinite(n))
+      ) {
+        throw new ManifestValidationError(
+          'GameManifest.titleScreen.lookAtOffset must be a [x, y, z] tuple of finite numbers.',
+        );
+      }
+    }
+    if (ts.cameraFov !== undefined) {
+      assertPositiveNumber(ts.cameraFov, 'titleScreen.cameraFov');
+    }
     if (ts.credits !== undefined) {
       if (!Array.isArray(ts.credits)) {
         throw new ManifestValidationError('GameManifest.titleScreen.credits must be an array.');
@@ -322,6 +414,17 @@ export function validateGameManifest(raw: unknown): GameManifest {
     assertNonNegativeNumber(sim.staminaCosts.plant, 'simulation.staminaCosts.plant');
     assertNonNegativeNumber(sim.staminaCosts.water, 'simulation.staminaCosts.water');
     assertNonNegativeNumber(sim.staminaCosts.harvest, 'simulation.staminaCosts.harvest');
+    if (sim.staminaCosts.clearWeed !== undefined) {
+      assertNonNegativeNumber(sim.staminaCosts.clearWeed, 'simulation.staminaCosts.clearWeed');
+    }
+    if (sim.weedSpriteId !== undefined) {
+      const wid = assertNonEmptyString(sim.weedSpriteId, 'simulation.weedSpriteId');
+      if (!(wid in raw.sprites)) {
+        throw new ManifestValidationError(
+          `GameManifest.simulation.weedSpriteId "${wid}" does not exist in sprites.`,
+        );
+      }
+    }
 
     if (!isRecord(sim.crops) || Object.keys(sim.crops).length === 0) {
       throw new ManifestValidationError(

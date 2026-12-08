@@ -28,7 +28,13 @@ export { PaperSprite } from './render/PaperSprite';
 export type { PaperSpriteOptions } from './render/PaperSprite';
 export { LightingRig } from './render/LightingRig';
 export { FixedCamera } from './render/FixedCamera';
-export { TileMapBuilder, parseTiledMap, wallSegmentToAabbs } from './render/TileMapBuilder';
+export {
+  TileMapBuilder,
+  parseTiledMap,
+  wallSegmentToAabbs,
+  buildFloorEdgeOverhangGeometry,
+  createEdgeOverhangMaskTexture,
+} from './render/TileMapBuilder';
 export type { FloorTilesetAtlas, TileMapBuildOptions, BuiltTileMap } from './render/TileMapBuilder';
 export { PropLoader } from './render/PropLoader';
 export type { PropSpawnOptions, SpawnedProp } from './render/PropLoader';

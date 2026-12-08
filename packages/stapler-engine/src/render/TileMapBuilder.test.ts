@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { TileMapBuilder, parseTiledMap, wallSegmentToAabbs } from './TileMapBuilder';
+import {
+  TileMapBuilder,
+  buildFloorEdgeOverhangGeometry,
+  createEdgeOverhangMaskTexture,
+  parseTiledMap,
+  wallSegmentToAabbs,
+} from './TileMapBuilder';
 
 function createSampleLShapedTmj() {
   // 4x3 L-shaped map: top-right 2x1 cells (col 2,3 row 0) are void (GID 0)
@@ -372,5 +378,64 @@ describe('TileMapBuilder & parseTiledMap', () => {
     expect(() =>
       parseTiledMap({ width: 2, height: 2, layers: [{ name: 'floor', type: 'tilelayer', data: [1] }] }),
     ).toThrow(/does not match map size/);
+  });
+
+  it('generates dual-UV cardinal edge strips and inner 90-degree corner tufts for floor edgeOverhangs', () => {
+    // 4x4 grid with an L-shaped stone road (GID 4) surrounded by grass (GID 1)
+    // Row 0: 1, 1, 1, 1
+    // Row 1: 1, 4, 4, 1
+    // Row 2: 1, 4, 1, 1   <- (1,1) has inner SE grass corner at (2,2)!
+    // Row 3: 1, 1, 1, 1
+    const floorGids = new Uint32Array([
+      1, 1, 1, 1,
+      1, 4, 4, 1,
+      1, 4, 1, 1,
+      1, 1, 1, 1,
+    ]);
+    const raw = {
+      width: 4,
+      height: 4,
+      tilewidth: 32,
+      tileheight: 32,
+      layers: [{ name: 'floor', type: 'tilelayer', data: Array.from(floorGids) }],
+    };
+    const parsed = parseTiledMap(raw);
+    const rule = { fromGids: [1], overGids: [4], depth: 0.25, style: 'scalloped' as const };
+
+    // Tile (1,1): N + W cardinal + SE inner diagonal corner = 3 quads
+    // Tile (2,1): N + E + S cardinal = 3 quads
+    // Tile (1,2): W + E + S cardinal = 3 quads
+    // Total = 9 overhang quads
+    const { geometry, quadCount } = buildFloorEdgeOverhangGeometry(
+      parsed,
+      { columns: 4, rows: 1, firstGid: 1, atlasWidth: 256, atlasHeight: 64, tilePaddingPx: 4 },
+      rule,
+    );
+    expect(quadCount).toBe(9);
+    expect(geometry.getAttribute('uv').count).toBe(36);
+    expect(geometry.getAttribute('uv1').count).toBe(36);
+    geometry.dispose();
+
+    const maskTex = createEdgeOverhangMaskTexture('scalloped');
+    expect(maskTex.channel).toBe(1);
+    expect(maskTex.image.width).toBe(256);
+    expect(maskTex.image.height).toBe(128);
+    maskTex.dispose();
+
+    const built = TileMapBuilder.build(parsed, {
+      floorAtlas: {
+        texture: new THREE.Texture(),
+        columns: 4,
+        rows: 1,
+        firstGid: 1,
+        edgeOverhangs: [rule],
+      },
+    });
+    expect(built.floorOverhangGroup).toBeDefined();
+    expect(built.floorOverhangGroup?.children).toHaveLength(1);
+    const mesh = built.floorOverhangGroup!.children[0] as THREE.Mesh;
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    expect(mat.alphaMap?.channel).toBe(1);
+    expect(mat.alphaTest).toBeCloseTo(0.45, 5);
   });
 });

@@ -19,6 +19,12 @@ export interface TitleScreenConfig {
   sceneEnvironmentId?: string;
   /** World `(x, z)` center for title camera framing / gentle drift. */
   cameraFocus?: [number, number];
+  /** Optional dedicated camera offset `[x, y, z]` for scenic title framing. */
+  cameraOffset?: [number, number, number];
+  /** Optional dedicated lookAt offset `[x, y, z]` for scenic title framing. */
+  lookAtOffset?: [number, number, number];
+  /** Optional dedicated camera FOV for title framing. */
+  cameraFov?: number;
   /** Optional world-unit radius for gentle title camera drift (default 1.8). */
   cameraDriftRadius?: number;
   /** Optional drift speed in radians/sec (default 0.18). */
@@ -77,6 +83,12 @@ export interface LightConfig {
   penumbra?: number;
   castShadow?: boolean;
   attachToCamera?: boolean;
+}
+
+export interface FogConfig {
+  color: string;
+  near: number;
+  far: number;
 }
 
 export interface CameraConfig {
@@ -267,6 +279,8 @@ export interface ParsedTiledMap {
   collisionFlags: Uint8Array;
   /** Optional row-major farmable plot flags (length = width * height); 1 = farmable. */
   farmableTiles?: Uint8Array;
+  /** Optional row-major initial clearable weed variants (length = width * height); 0 = none, 1..N = variant. */
+  initialWeeds?: Uint8Array;
   walls: WallConfig;
   wallTextureId?: string;
   floorPrimaryColor?: string;
@@ -355,7 +369,10 @@ export interface SimulationConfig {
     plant: number;
     water: number;
     harvest: number;
+    clearWeed?: number;
   };
+  /** Optional sprite ID from `manifest.sprites` rendered as standing cutout weeds/clutter. */
+  weedSpriteId?: string;
   startingInventory: Record<string, number>;
   crops: Record<string, CropDefinition>;
   defaultCropId?: string;
@@ -406,6 +423,12 @@ export interface DaySettlementReport {
   moneyAfter: number;
 }
 
+export interface WeedTileState {
+  col: number;
+  row: number;
+  variant: number;
+}
+
 export interface SimulationSnapshot {
   day: number;
   month: number;
@@ -422,6 +445,8 @@ export interface SimulationSnapshot {
   inventory: Record<string, number>;
   sellBox: Record<string, number>;
   plots: FarmPlotState[];
+  weeds?: WeedTileState[];
+  weedsCleared?: number;
   marketRngState: number;
   marketPrices: Record<string, MarketPriceEntry>;
 }
@@ -442,6 +467,19 @@ export interface SaveSlotData {
   simulation?: SimulationSnapshot;
 }
 
+export type EdgeOverhangStyle = 'scalloped' | 'jagged' | 'soft';
+
+export interface FloorEdgeOverhangRule {
+  /** Floor tile GIDs whose texture spills over onto neighboring `overGids` tiles (e.g. grass). */
+  fromGids: number[];
+  /** Underlying floor tile GIDs whose borders receive the organic overhang (e.g. stone road, dirt). */
+  overGids: number[];
+  /** Overhang reach in world tiles (default `0.24`, clamped to `0.05..0.48`). */
+  depth?: number;
+  /** Organic edge silhouette style (`'scalloped'` default, `'jagged'`, or `'soft'`). */
+  style?: EdgeOverhangStyle;
+}
+
 export interface FloorTilesetConfig {
   url: string;
   columns: number;
@@ -450,6 +488,12 @@ export interface FloorTilesetConfig {
   height: number;
   firstGid?: number;
   pixelArt?: boolean;
+  /** Optional extruded gutter padding in pixels around each atlas cell to prevent mipmap edge bleeding. */
+  tilePaddingPx?: number;
+  /** Optional list of Tiled GIDs whose UVs receive deterministic random 90-degree rotations to break up repetition. */
+  randomRotationGids?: number[];
+  /** Optional ordered rules letting adjacent tiles (e.g. grass) overhang organically onto paths/stone. */
+  edgeOverhangs?: FloorEdgeOverhangRule[];
 }
 
 export interface EnvironmentConfig {
@@ -470,6 +514,8 @@ export interface EnvironmentConfig {
   nextSpawnId?: string;
   dynamicLighting?: boolean;
   lights?: LightConfig[];
+  /** Optional linear distance fog for soft atmospheric diorama depth. */
+  fog?: FogConfig;
   camera?: CameraConfig;
 }
 
@@ -499,6 +545,7 @@ export interface UiThemeConfig {
   /** @deprecated Use declarative UiThemeConfig tokens and boxVariants instead for portability. */
   customCssClass?: string;
   fontFamily?: string;
+  titleFontFamily?: string;
   speakerFontFamily?: string;
   /** Multiplier applied on top of responsive zoom-friendly dialogue text sizing (default 1.0). */
   dialogueTextScale?: number;

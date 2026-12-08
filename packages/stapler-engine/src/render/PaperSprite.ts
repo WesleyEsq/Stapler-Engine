@@ -75,6 +75,7 @@ export class PaperSprite {
   private currentAnimationName: string | null = null;
   private currentFrame = 0;
   private frameTimer = 0;
+  private oneShotRemaining = 0;
 
   constructor(options: PaperSpriteOptions) {
     const aspect = options.aspectRatio ?? 1.0;
@@ -181,6 +182,24 @@ export class PaperSprite {
     return this.currentFrame;
   }
 
+  isPlayingOneShot(): boolean {
+    return this.oneShotRemaining > 0;
+  }
+
+  /**
+   * Plays a non-looping action animation (such as a sword slash) and holds it
+   * until its frames finish so movement idle/walk clips do not overwrite it mid-swing.
+   */
+  playOneShotAnimation(name: string, durationSec?: number): boolean {
+    const clip = this.animations[name];
+    if (!clip) return false;
+    this.playAnimation(name, { restart: true });
+    const clipDuration =
+      durationSec ?? (clip.fps > 0 ? Math.max(0.12, clip.frames / clip.fps) : 0.25);
+    this.oneShotRemaining = clipDuration;
+    return true;
+  }
+
   /**
    * Activates a named sprite-sheet animation clip. No-op if the clip does not exist
    * or is already playing (unless `restart: true`).
@@ -230,6 +249,10 @@ export class PaperSprite {
   }
 
   update(dt: number): void {
+    if (this.oneShotRemaining > 0) {
+      this.oneShotRemaining = Math.max(0, this.oneShotRemaining - dt);
+    }
+
     // 1. Multi-frame sprite-sheet UV playback
     if (this.currentAnimationName) {
       const clip = this.animations[this.currentAnimationName];

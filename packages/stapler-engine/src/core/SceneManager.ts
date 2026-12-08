@@ -164,6 +164,7 @@ export class SceneManager {
     this.threeScene.remove(prev.fixedCamera.cameraLightTarget);
     this.threeScene.remove(prev.mover.clickMarker);
     this.threeScene.remove(prev.debugOverlay.group);
+    this.threeScene.fog = null;
 
     this.propLoader.clearScope('scene');
     return this.assets.disposeScope('scene');
@@ -203,7 +204,22 @@ export class SceneManager {
         columns: ts.columns,
         rows: ts.rows,
         firstGid: ts.firstGid ?? 1,
+        atlasWidth: ts.width,
+        atlasHeight: ts.height,
+        tilePaddingPx: ts.tilePaddingPx,
+        randomRotationGids: ts.randomRotationGids,
+        edgeOverhangs: ts.edgeOverhangs,
       };
+    }
+
+    if (envConfig.fog) {
+      this.threeScene.fog = new THREE.Fog(
+        new THREE.Color(envConfig.fog.color),
+        envConfig.fog.near,
+        envConfig.fog.far,
+      );
+    } else {
+      this.threeScene.fog = null;
     }
 
     const builtMap = await TileMapBuilder.loadAndBuild(envConfig.mapUrl, mapOptions);

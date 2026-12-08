@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import {
   DEFAULT_ENGINE_CONFIG,
   type Aabb2D,
+  type EdgeOverhangStyle,
   type EngineConfig,
   type FacingDirection,
+  type FloorEdgeOverhangRule,
   type LightConfig,
   type ParsedTiledMap,
   type PatrolMode,
@@ -68,6 +70,13 @@ export interface FloorTilesetAtlas {
   columns: number;
   rows: number;
   firstGid?: number;
+  /** Atlas pixel dimensions and optional per-cell extruded gutter padding for mipmap-safe UV sampling. */
+  atlasWidth?: number;
+  atlasHeight?: number;
+  tilePaddingPx?: number;
+  randomRotationGids?: readonly number[];
+  /** Optional ordered rules letting adjacent tiles overhang organically onto neighboring tiles. */
+  edgeOverhangs?: readonly FloorEdgeOverhangRule[];
 }
 
 export interface TileMapBuildOptions {
@@ -81,6 +90,7 @@ export interface BuiltTileMap {
   parsed: ParsedTiledMap;
   group: THREE.Group;
   floorMesh: THREE.Mesh;
+  floorOverhangGroup?: THREE.Group;
   wallGroup: THREE.Group;
   primitiveGroup: THREE.Group;
   navGrid: NavGrid;
@@ -125,6 +135,7 @@ export function parseTiledMap(
   const floorGids = new Uint32Array(total);
   const collisionFlags = new Uint8Array(total);
   let farmableTiles: Uint8Array | undefined;
+  let initialWeeds: Uint8Array | undefined;
 
   const floorLayer = layers.find((l) => l.type === 'tilelayer' && l.name === 'floor');
   if (!floorLayer || !Array.isArray(floorLayer.data)) {
@@ -161,6 +172,17 @@ export function parseTiledMap(
     for (let i = 0; i < Math.min(total, farmableLayer.data.length); i += 1) {
       if ((farmableLayer.data[i] ?? 0) !== 0) {
         farmableTiles[i] = 1;
+      }
+    }
+  }
+
+  const weedsLayer = layers.find((l) => l.type === 'tilelayer' && l.name === 'weeds');
+  if (weedsLayer && Array.isArray(weedsLayer.data)) {
+    initialWeeds = new Uint8Array(total);
+    for (let i = 0; i < Math.min(total, weedsLayer.data.length); i += 1) {
+      const val = (weedsLayer.data[i] ?? 0) & TILED_GID_MASK;
+      if (val > 0) {
+        initialWeeds[i] = Math.min(255, val);
       }
     }
   }
@@ -455,6 +477,7 @@ export function parseTiledMap(
     floorGids,
     collisionFlags,
     ...(farmableTiles ? { farmableTiles } : {}),
+    ...(initialWeeds ? { initialWeeds } : {}),
     walls,
     wallTextureId: asOptionalString(mapProps.wallTextureId),
     floorPrimaryColor: asOptionalString(mapProps.floorPrimaryColor),
@@ -516,6 +539,17 @@ export class TileMapBuilder {
     floorMesh.receiveShadow = true;
     floorMesh.name = 'stapler_floor';
     group.add(floorMesh);
+
+    // 1b. Optional automatic organic edge overhangs (e.g., grass creeping over stone paths)
+    let floorOverhangGroup: THREE.Group | undefined;
+    if (options.floorAtlas?.edgeOverhangs && options.floorAtlas.edgeOverhangs.length > 0) {
+      floorOverhangGroup = buildFloorOverhangMeshes(parsed, options.floorAtlas);
+      if (floorOverhangGroup.children.length > 0) {
+        group.add(floorOverhangGroup);
+      } else {
+        floorOverhangGroup = undefined;
+      }
+    }
 
     // 2. NavGrid initialized from void floor + collision layer
     const navGrid = new NavGrid(parsed.width, parsed.height, parsed.collisionFlags);
@@ -657,6 +691,7 @@ export class TileMapBuilder {
       parsed,
       group,
       floorMesh,
+      ...(floorOverhangGroup ? { floorOverhangGroup } : {}),
       wallGroup,
       primitiveGroup,
       navGrid,
@@ -733,6 +768,14 @@ function buildMergedFloorGeometry(
   const firstGid = atlas?.firstGid ?? 1;
   const cols = atlas ? Math.max(1, atlas.columns) : 1;
   const rows = atlas ? Math.max(1, atlas.rows) : 1;
+  const padPx = atlas?.tilePaddingPx && atlas.tilePaddingPx > 0 ? atlas.tilePaddingPx : 0;
+  const padU = padPx > 0 && atlas?.atlasWidth && atlas.atlasWidth > 0 ? padPx / atlas.atlasWidth : 0;
+  const padV =
+    padPx > 0 && atlas?.atlasHeight && atlas.atlasHeight > 0 ? padPx / atlas.atlasHeight : 0;
+  const rotateGids =
+    atlas?.randomRotationGids && atlas.randomRotationGids.length > 0
+      ? new Set(atlas.randomRotationGids)
+      : null;
 
   let vOffset = 0;
   let uvOffset = 0;
@@ -777,19 +820,26 @@ function buildMergedFloorGeometry(
         const localId = Math.max(0, gid - firstGid);
         const tileCol = localId % cols;
         const tileRow = Math.floor(localId / cols);
-        const u0 = tileCol / cols;
-        const u1 = (tileCol + 1) / cols;
-        const v1 = 1 - tileRow / rows;
-        const v0 = 1 - (tileRow + 1) / rows;
+        const u0 = tileCol / cols + padU;
+        const u1 = (tileCol + 1) / cols - padU;
+        const v1 = 1 - tileRow / rows - padV;
+        const v0 = 1 - (tileRow + 1) / rows + padV;
 
-        uvs[uvOffset++] = u0;
-        uvs[uvOffset++] = v1;
-        uvs[uvOffset++] = u0;
-        uvs[uvOffset++] = v0;
-        uvs[uvOffset++] = u1;
-        uvs[uvOffset++] = v0;
-        uvs[uvOffset++] = u1;
-        uvs[uvOffset++] = v1;
+        const corners: readonly [number, number][] = [
+          [u0, v1],
+          [u0, v0],
+          [u1, v0],
+          [u1, v1],
+        ];
+        const rot = rotateGids?.has(gid)
+          ? (((col * 73856093) ^ (row * 19349663)) >>> 0) & 3
+          : 0;
+
+        for (let k = 0; k < 4; k += 1) {
+          const corner = corners[(k + rot) & 3]!;
+          uvs[uvOffset++] = corner[0];
+          uvs[uvOffset++] = corner[1];
+        }
       } else {
         // World-space repeating UVs (2 tiles per checker period)
         const u0 = col * 0.5;
@@ -826,6 +876,484 @@ function buildMergedFloorGeometry(
   geometry.computeBoundingSphere();
   geometry.computeBoundingBox();
   return geometry;
+}
+
+/**
+ * Pure Node-testable geometry builder for automatic floor tile edge & inner-corner
+ * overhangs. Emits dual UV attributes:
+ * - `uv` (channel 0): samples the neighboring `fromGids` tile in `floorAtlas`
+ * - `uv1` (channel 1): samples one of 4 organic edge/corner alpha masks
+ */
+export function buildFloorEdgeOverhangGeometry(
+  parsed: Pick<ParsedTiledMap, 'width' | 'height' | 'floorGids'>,
+  atlas: Pick<
+    FloorTilesetAtlas,
+    'columns' | 'rows' | 'firstGid' | 'atlasWidth' | 'atlasHeight' | 'tilePaddingPx'
+  >,
+  rule: FloorEdgeOverhangRule,
+  yElevation = 0.004,
+): { geometry: THREE.BufferGeometry; quadCount: number } {
+  const fromSet = new Set(rule.fromGids);
+  const overSet = new Set(rule.overGids);
+  const depth = Math.max(0.05, Math.min(0.48, rule.depth ?? 0.24));
+
+  const firstGid = atlas.firstGid ?? 1;
+  const cols = Math.max(1, atlas.columns);
+  const rows = Math.max(1, atlas.rows);
+  const padPx = atlas.tilePaddingPx && atlas.tilePaddingPx > 0 ? atlas.tilePaddingPx : 0;
+  const padU = padPx > 0 && atlas.atlasWidth && atlas.atlasWidth > 0 ? padPx / atlas.atlasWidth : 0;
+  const padV =
+    padPx > 0 && atlas.atlasHeight && atlas.atlasHeight > 0 ? padPx / atlas.atlasHeight : 0;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs0: number[] = [];
+  const uvs1: number[] = [];
+  const indices: number[] = [];
+
+  const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+
+  const gidAt = (c: number, r: number): number => {
+    if (c < 0 || c >= parsed.width || r < 0 || r >= parsed.height) return 0;
+    return parsed.floorGids[r * parsed.width + c] ?? 0;
+  };
+
+  const atlasTileBounds = (gid: number): { u0: number; u1: number; v0: number; v1: number } => {
+    const localId = Math.max(0, gid - firstGid);
+    const tileCol = localId % cols;
+    const tileRow = Math.floor(localId / cols);
+    return {
+      u0: tileCol / cols + padU,
+      u1: (tileCol + 1) / cols - padU,
+      v1: 1 - tileRow / rows - padV,
+      v0: 1 - (tileRow + 1) / rows + padV,
+    };
+  };
+
+  // Mask DataTexture is 256x128: 4 columns (variants 0..3) x 2 rows (row 0 = cardinal edge, row 1 = inner corner)
+  const maskInsetU = 0.5 / 256;
+  const maskInsetV = 0.5 / 128;
+  const maskCellBounds = (variant: number, isCorner: boolean) => {
+    const c = ((variant % 4) + 4) % 4;
+    const mU0 = c * 0.25 + maskInsetU;
+    const mU1 = (c + 1) * 0.25 - maskInsetU;
+    const mV0 = (isCorner ? 0.5 : 0.0) + maskInsetV;
+    const mV1 = (isCorner ? 1.0 : 0.5) - maskInsetV;
+    return { mU0, mU1, mV0, mV1 };
+  };
+
+  let quadCount = 0;
+  const pushQuad = (
+    verts: readonly [[number, number], [number, number], [number, number], [number, number]],
+    uv0s: readonly [[number, number], [number, number], [number, number], [number, number]],
+    uv1s: readonly [[number, number], [number, number], [number, number], [number, number]],
+  ): void => {
+    const base = quadCount * 4;
+    for (let k = 0; k < 4; k += 1) {
+      positions.push(verts[k]![0], yElevation, verts[k]![1]);
+      normals.push(0, 1, 0);
+      uvs0.push(uv0s[k]![0], uv0s[k]![1]);
+      uvs1.push(uv1s[k]![0], uv1s[k]![1]);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    quadCount += 1;
+  };
+
+  for (let row = 0; row < parsed.height; row += 1) {
+    for (let col = 0; col < parsed.width; col += 1) {
+      const centerGid = gidAt(col, row);
+      if (!overSet.has(centerGid)) continue;
+
+      const x0 = col;
+      const x1 = col + 1;
+      const z0 = row;
+      const z1 = row + 1;
+
+      const nGid = gidAt(col, row - 1);
+      const sGid = gidAt(col, row + 1);
+      const wGid = gidAt(col - 1, row);
+      const eGid = gidAt(col + 1, row);
+
+      const hasN = fromSet.has(nGid);
+      const hasS = fromSet.has(sGid);
+      const hasW = fromSet.has(wGid);
+      const hasE = fromSet.has(eGid);
+
+      const variantFor = (salt: number): number =>
+        (((col * 73856093) ^ (row * 19349663) ^ (salt * 83492791)) >>> 0) & 3;
+
+      // 1. Cardinal edge overhangs (N, S, W, E)
+      if (hasN) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(nGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(1), false);
+        const vd = lerp(v1, v0, depth);
+        pushQuad(
+          [
+            [x0, z0],
+            [x0, z0 + depth],
+            [x1, z0 + depth],
+            [x1, z0],
+          ],
+          [
+            [u0, v1],
+            [u0, vd],
+            [u1, vd],
+            [u1, v1],
+          ],
+          [
+            [mU0, mV0],
+            [mU0, mV1],
+            [mU1, mV1],
+            [mU1, mV0],
+          ],
+        );
+      }
+
+      if (hasS) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(sGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(2), false);
+        const vd = lerp(v0, v1, depth);
+        pushQuad(
+          [
+            [x0, z1 - depth],
+            [x0, z1],
+            [x1, z1],
+            [x1, z1 - depth],
+          ],
+          [
+            [u0, vd],
+            [u0, v0],
+            [u1, v0],
+            [u1, vd],
+          ],
+          [
+            [mU0, mV1],
+            [mU0, mV0],
+            [mU1, mV0],
+            [mU1, mV1],
+          ],
+        );
+      }
+
+      if (hasW) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(wGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(3), false);
+        const ud = lerp(u0, u1, depth);
+        pushQuad(
+          [
+            [x0, z0],
+            [x0, z1],
+            [x0 + depth, z1],
+            [x0 + depth, z0],
+          ],
+          [
+            [u0, v1],
+            [u0, v0],
+            [ud, v0],
+            [ud, v1],
+          ],
+          [
+            [mU0, mV0],
+            [mU1, mV0],
+            [mU1, mV1],
+            [mU0, mV1],
+          ],
+        );
+      }
+
+      if (hasE) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(eGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(4), false);
+        const ud = lerp(u1, u0, depth);
+        pushQuad(
+          [
+            [x1 - depth, z0],
+            [x1 - depth, z1],
+            [x1, z1],
+            [x1, z0],
+          ],
+          [
+            [ud, v1],
+            [ud, v0],
+            [u1, v0],
+            [u1, v1],
+          ],
+          [
+            [mU0, mV1],
+            [mU1, mV1],
+            [mU1, mV0],
+            [mU0, mV0],
+          ],
+        );
+      }
+
+      // 2. Inner 90-degree diagonal corner tufts (only when neither adjacent cardinal edge is covered)
+      const nwGid = gidAt(col - 1, row - 1);
+      if (!hasN && !hasW && fromSet.has(nwGid)) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(nwGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(5), true);
+        const ud = lerp(u0, u1, depth);
+        const vd = lerp(v1, v0, depth);
+        pushQuad(
+          [
+            [x0, z0],
+            [x0, z0 + depth],
+            [x0 + depth, z0 + depth],
+            [x0 + depth, z0],
+          ],
+          [
+            [u0, v1],
+            [u0, vd],
+            [ud, vd],
+            [ud, v1],
+          ],
+          [
+            [mU0, mV0],
+            [mU0, mV1],
+            [mU1, mV1],
+            [mU1, mV0],
+          ],
+        );
+      }
+
+      const neGid = gidAt(col + 1, row - 1);
+      if (!hasN && !hasE && fromSet.has(neGid)) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(neGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(6), true);
+        const ud = lerp(u1, u0, depth);
+        const vd = lerp(v1, v0, depth);
+        pushQuad(
+          [
+            [x1 - depth, z0],
+            [x1 - depth, z0 + depth],
+            [x1, z0 + depth],
+            [x1, z0],
+          ],
+          [
+            [ud, v1],
+            [ud, vd],
+            [u1, vd],
+            [u1, v1],
+          ],
+          [
+            [mU1, mV0],
+            [mU1, mV1],
+            [mU0, mV1],
+            [mU0, mV0],
+          ],
+        );
+      }
+
+      const swGid = gidAt(col - 1, row + 1);
+      if (!hasS && !hasW && fromSet.has(swGid)) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(swGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(7), true);
+        const ud = lerp(u0, u1, depth);
+        const vd = lerp(v0, v1, depth);
+        pushQuad(
+          [
+            [x0, z1 - depth],
+            [x0, z1],
+            [x0 + depth, z1],
+            [x0 + depth, z1 - depth],
+          ],
+          [
+            [u0, vd],
+            [u0, v0],
+            [ud, v0],
+            [ud, vd],
+          ],
+          [
+            [mU0, mV1],
+            [mU0, mV0],
+            [mU1, mV0],
+            [mU1, mV1],
+          ],
+        );
+      }
+
+      const seGid = gidAt(col + 1, row + 1);
+      if (!hasS && !hasE && fromSet.has(seGid)) {
+        const { u0, u1, v0, v1 } = atlasTileBounds(seGid);
+        const { mU0, mU1, mV0, mV1 } = maskCellBounds(variantFor(8), true);
+        const ud = lerp(u1, u0, depth);
+        const vd = lerp(v0, v1, depth);
+        pushQuad(
+          [
+            [x1 - depth, z1 - depth],
+            [x1 - depth, z1],
+            [x1, z1],
+            [x1, z1 - depth],
+          ],
+          [
+            [ud, vd],
+            [ud, v0],
+            [u1, v0],
+            [u1, vd],
+          ],
+          [
+            [mU1, mV1],
+            [mU1, mV0],
+            [mU0, mV0],
+            [mU0, mV1],
+          ],
+        );
+      }
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs0, 2));
+  geometry.setAttribute('uv1', new THREE.Float32BufferAttribute(uvs1, 2));
+  geometry.setIndex(indices);
+  geometry.computeBoundingSphere();
+  return { geometry, quadCount };
+}
+
+/**
+ * Generates a deterministic 256x128 RGBA `DataTexture` alpha mask for floor edge
+ * overhangs (4 cardinal variants in row 0 + 4 inner-corner tufts in row 1).
+ * Works identically in WebGL browsers and Node unit tests with zero DOM dependencies.
+ */
+export function createEdgeOverhangMaskTexture(style: EdgeOverhangStyle = 'scalloped'): THREE.DataTexture {
+  const width = 256;
+  const height = 128;
+  const cell = 64;
+  const data = new Uint8Array(width * height * 4);
+
+  const variantSpecs = [
+    { lobes: 3.0, phase: 0.25, amp: 0.34, bias: 0.56, subLobes: 5.0, subAmp: 0.12 },
+    { lobes: 4.0, phase: 0.85, amp: 0.3, bias: 0.54, subLobes: 6.0, subAmp: 0.14 },
+    { lobes: 3.0, phase: 1.55, amp: 0.36, bias: 0.52, subLobes: 7.0, subAmp: 0.11 },
+    { lobes: 4.0, phase: 2.15, amp: 0.28, bias: 0.58, subLobes: 5.0, subAmp: 0.13 },
+  ];
+
+  const writePixel = (px: number, py: number, alphaByte: number): void => {
+    const offset = (py * width + px) * 4;
+    data[offset] = alphaByte;
+    data[offset + 1] = alphaByte;
+    data[offset + 2] = alphaByte;
+    data[offset + 3] = 255;
+  };
+
+  for (let v = 0; v < 4; v += 1) {
+    const spec = variantSpecs[v]!;
+    const xBase = v * cell;
+
+    // Row 0 (py 0..63): cardinal edge strips (t=0 at border -> solid, t=1 at tip -> transparent)
+    for (let py = 0; py < cell; py += 1) {
+      const t = py / (cell - 1);
+      for (let px = 0; px < cell; px += 1) {
+        const s = px / (cell - 1);
+        let cutoff: number;
+        if (style === 'jagged') {
+          const q = Math.floor(s * 16) / 16;
+          const saw = Math.abs(((q * spec.lobes * 2 + spec.phase) % 2) - 1);
+          cutoff = 0.32 + saw * 0.54;
+        } else {
+          // Smooth scalloped clover/grass lobes with consistent continuity near s=0 and s=1
+          const edgePin = Math.sin(s * Math.PI);
+          const wave =
+            Math.abs(Math.sin(s * Math.PI * spec.lobes + spec.phase)) * spec.amp +
+            Math.sin(s * Math.PI * spec.subLobes + spec.phase * 1.7) * spec.subAmp;
+          cutoff = Math.max(0.28, Math.min(0.95, 0.46 + (spec.bias - 0.46 + wave) * (0.45 + 0.55 * edgePin)));
+        }
+
+        let alpha = 0;
+        if (style === 'soft') {
+          const span = Math.max(0.15, cutoff);
+          alpha = Math.max(0, Math.min(1, 1 - (t - 0.08) / span));
+        } else if (style === 'jagged') {
+          alpha = t <= cutoff ? 1 : 0;
+        } else {
+          // Crisp anti-aliased scalloped edge for alphaTest
+          const edge = (cutoff - t) * 18;
+          alpha = Math.max(0, Math.min(1, 0.5 + edge));
+        }
+        writePixel(xBase + px, py, Math.round(alpha * 255));
+      }
+    }
+
+    // Row 1 (py 64..127): inner 90-degree diagonal corner tufts anchored at (s=0, t=0)
+    for (let py = 0; py < cell; py += 1) {
+      const t = py / (cell - 1);
+      for (let px = 0; px < cell; px += 1) {
+        const s = px / (cell - 1);
+        const r = Math.hypot(s, t);
+        const ang = Math.atan2(t, s);
+        const lobe = Math.abs(Math.sin(ang * 3 + spec.phase)) * 0.16;
+        const cutoff = 0.58 + lobe;
+
+        let alpha = 0;
+        if (style === 'soft') {
+          alpha = Math.max(0, Math.min(1, 1 - r / Math.max(0.2, cutoff)));
+        } else if (style === 'jagged') {
+          alpha = r <= cutoff ? 1 : 0;
+        } else {
+          const edge = (cutoff - r) * 16;
+          alpha = Math.max(0, Math.min(1, 0.5 + edge));
+        }
+        writePixel(xBase + px, cell + py, Math.round(alpha * 255));
+      }
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.channel = 1;
+  tex.minFilter = style === 'jagged' ? THREE.NearestFilter : THREE.LinearFilter;
+  tex.magFilter = style === 'jagged' ? THREE.NearestFilter : THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildFloorOverhangMeshes(
+  parsed: ParsedTiledMap,
+  atlas: FloorTilesetAtlas,
+): THREE.Group {
+  const overhangGroup = new THREE.Group();
+  overhangGroup.name = 'stapler_floor_overhangs';
+
+  const rules = atlas.edgeOverhangs ?? [];
+  for (let i = 0; i < rules.length; i += 1) {
+    const rule = rules[i]!;
+    const style: EdgeOverhangStyle = rule.style ?? 'scalloped';
+    const { geometry, quadCount } = buildFloorEdgeOverhangGeometry(
+      parsed,
+      atlas,
+      rule,
+      0.004 + i * 0.002,
+    );
+    if (quadCount === 0) {
+      geometry.dispose();
+      continue;
+    }
+
+    const maskTex = createEdgeOverhangMaskTexture(style);
+    const isSoft = style === 'soft';
+    const mat = new THREE.MeshStandardMaterial({
+      map: atlas.texture,
+      alphaMap: maskTex,
+      alphaTest: isSoft ? 0.02 : 0.45,
+      transparent: isSoft,
+      depthWrite: !isSoft,
+      roughness: 0.92,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+
+    const mesh = new THREE.Mesh(geometry, mat);
+    mesh.receiveShadow = true;
+    mesh.name = `stapler_floor_overhang_${i}`;
+    overhangGroup.add(mesh);
+  }
+
+  return overhangGroup;
 }
 
 function createFallbackCheckerTexture(

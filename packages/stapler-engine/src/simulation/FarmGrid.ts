@@ -1,4 +1,10 @@
-import type { CropDefinition, CropStageKind, FarmPlotState, FarmToolKind } from '../types/contracts';
+import type {
+  CropDefinition,
+  CropStageKind,
+  FarmPlotState,
+  FarmToolKind,
+  WeedTileState,
+} from '../types/contracts';
 
 export type FarmPlotMutationReason =
   | 'not_farmable'
@@ -9,6 +15,7 @@ export type FarmPlotMutationReason =
   | 'already_watered'
   | 'not_mature'
   | 'unknown_crop'
+  | 'no_weed'
   | 'nothing_to_do';
 
 export interface FarmPlotMutationResult {
@@ -30,6 +37,8 @@ export class FarmGrid {
   private readonly crops: Record<string, CropDefinition>;
   private readonly farmableKeys = new Set<string>();
   private readonly plots = new Map<string, FarmPlotState>();
+  private readonly weeds = new Map<string, WeedTileState>();
+  private weedsInitialized = false;
   private width = 0;
   private height = 0;
 
@@ -85,6 +94,51 @@ export class FarmGrid {
   isFarmable(col: number, row: number): boolean {
     if (!Number.isInteger(col) || !Number.isInteger(row)) return false;
     return this.farmableKeys.has(plotKey(col, row));
+  }
+
+  /**
+   * Seeds initial weeds from a Tiled `weeds` layer once per run (preserving
+   * cleared state when re-entering or loading a saved snapshot).
+   */
+  bindInitialWeeds(width: number, height: number, initialWeeds: Uint8Array, force = false): void {
+    if (this.weedsInitialized && !force) return;
+    this.weeds.clear();
+    for (let row = 0; row < height; row += 1) {
+      for (let col = 0; col < width; col += 1) {
+        const variant = initialWeeds[row * width + col] ?? 0;
+        if (variant > 0) {
+          this.weeds.set(plotKey(col, row), { col, row, variant });
+        }
+      }
+    }
+    this.weedsInitialized = true;
+  }
+
+  hasWeed(col: number, row: number): boolean {
+    if (!Number.isInteger(col) || !Number.isInteger(row)) return false;
+    return this.weeds.has(plotKey(col, row));
+  }
+
+  getWeed(col: number, row: number): WeedTileState | null {
+    const w = this.weeds.get(plotKey(col, row));
+    return w ? { ...w } : null;
+  }
+
+  getAllWeeds(): WeedTileState[] {
+    return Array.from(this.weeds.values()).map((w) => ({ ...w }));
+  }
+
+  getWeedCount(): number {
+    return this.weeds.size;
+  }
+
+  clearWeed(col: number, row: number): FarmPlotMutationResult {
+    const key = plotKey(col, row);
+    if (!this.weeds.has(key)) {
+      return { ok: false, reason: 'no_weed' };
+    }
+    this.weeds.delete(key);
+    return { ok: true };
   }
 
   getPlot(col: number, row: number): FarmPlotState | null {
@@ -201,13 +255,22 @@ export class FarmGrid {
       plot.cropId = null;
       plot.growthDays = 0;
     }
+    this.weeds.clear();
+    this.weedsInitialized = false;
   }
 
   toSnapshot(): FarmPlotState[] {
     return Array.from(this.plots.values()).map((p) => ({ ...p }));
   }
 
-  loadSnapshot(savedPlots: readonly FarmPlotState[]): void {
+  toWeedSnapshot(): WeedTileState[] {
+    return this.getAllWeeds();
+  }
+
+  loadSnapshot(
+    savedPlots: readonly FarmPlotState[],
+    savedWeeds?: readonly WeedTileState[],
+  ): void {
     this.clear();
     for (const p of savedPlots) {
       const key = plotKey(p.col, p.row);
@@ -219,6 +282,19 @@ export class FarmGrid {
         cropId: p.cropId && this.crops[p.cropId] ? p.cropId : null,
         growthDays: Math.max(0, Math.floor(p.growthDays)),
       });
+    }
+    if (savedWeeds !== undefined) {
+      this.weeds.clear();
+      for (const w of savedWeeds) {
+        if (Number.isInteger(w.col) && Number.isInteger(w.row) && w.variant > 0) {
+          this.weeds.set(plotKey(w.col, w.row), {
+            col: w.col,
+            row: w.row,
+            variant: Math.floor(w.variant),
+          });
+        }
+      }
+      this.weedsInitialized = true;
     }
   }
 }

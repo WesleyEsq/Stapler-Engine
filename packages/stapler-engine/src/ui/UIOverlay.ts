@@ -137,6 +137,7 @@ export class UIOverlay {
       }
     };
     setVar('--stapler-font-family', theme.fontFamily);
+    setVar('--stapler-title-font', theme.titleFontFamily);
     setVar('--stapler-speaker-font', theme.speakerFontFamily);
     setVar('--stapler-text-scale', theme.dialogueTextScale);
     setVar('--stapler-box-max-width', theme.dialogueMaxWidth);
@@ -993,17 +994,44 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-menu-item {
+  position: relative;
   width: 100%;
-  padding: 10px 14px;
+  padding: 10px 26px;
   font-size: 0.92em;
-  font-weight: 700;
+  font-weight: 800;
   text-align: center;
   letter-spacing: 0.03em;
 }
 
 .stapler-menu-item.is-focused {
-  outline: 2px solid var(--stapler-accent, #f2a93b);
-  outline-offset: 2px;
+  outline: none;
+  border-color: var(--stapler-accent, #d97b29);
+  filter: brightness(1.04);
+}
+
+.stapler-menu-item.is-focused::before,
+.stapler-menu-item.is-focused::after {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.72em;
+  color: var(--stapler-accent, #d97b29);
+  pointer-events: none;
+}
+
+.stapler-menu-item.is-focused::before {
+  content: '▶';
+  left: 10px;
+}
+
+.stapler-menu-item.is-focused::after {
+  content: '◀';
+  right: 10px;
+}
+
+.stapler-menu-item.stapler-btn-primary.is-focused::before,
+.stapler-menu-item.stapler-btn-primary.is-focused::after {
+  color: #ffe885;
 }
 
 .stapler-pause-confirm-msg {
@@ -1086,10 +1114,11 @@ function ensureDefaultStyles(): void {
 
 .stapler-title-heading {
   margin: 0;
-  font-size: clamp(2.8rem, 7.2vw, 5.4rem);
-  line-height: 1.02;
+  font-family: var(--stapler-title-font, 'Trebuchet MS', 'Verdana', system-ui, sans-serif);
+  font-size: clamp(2.9rem, 7.2vw, 5.4rem);
+  line-height: 1.0;
   font-weight: 900;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: #fff8e7;
   text-shadow:
@@ -1097,7 +1126,7 @@ function ensureDefaultStyles(): void {
     3px -3px 0 #3b2412,
     -3px 3px 0 #3b2412,
     3px 3px 0 #3b2412,
-    0 7px 0 #26160a,
+    0 6px 0 #26160a,
     0 14px 28px rgba(0, 0, 0, 0.55);
 }
 
@@ -1113,14 +1142,15 @@ function ensureDefaultStyles(): void {
 
 .stapler-title-subtitle.is-splash {
   align-self: flex-end;
-  margin-top: -8px;
-  margin-right: clamp(-10px, 1vw, 12px);
+  margin-top: -14px;
+  margin-right: clamp(-14px, 0.8vw, 8px);
   background: transparent;
   border: none;
   padding: 2px 6px;
-  font-size: clamp(0.95rem, 1.85vw, 1.35rem);
+  font-family: var(--stapler-title-font, 'Trebuchet MS', 'Verdana', system-ui, sans-serif);
+  font-size: clamp(1rem, 2.0vw, 1.42rem);
   font-weight: 900;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   color: #ffe44d;
   text-shadow:
     2px 2px 0 #3b2412,
@@ -1371,6 +1401,31 @@ function ensureDefaultStyles(): void {
     inset 0 -2px 0 rgba(0, 0, 0, 0.22),
     3px 3px 0 0 rgba(26, 16, 8, 0.48);
   transition: transform 0.05s steps(2);
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-pause-panel,
+.stapler-ui-root[data-pixel-art='true'] .stapler-title-panel {
+  background-image:
+    linear-gradient(var(--stapler-pause-border, #7a4e28), var(--stapler-pause-border, #7a4e28)),
+    linear-gradient(var(--stapler-pause-border, #7a4e28), var(--stapler-pause-border, #7a4e28)),
+    linear-gradient(var(--stapler-pause-border, #7a4e28), var(--stapler-pause-border, #7a4e28)),
+    linear-gradient(var(--stapler-pause-border, #7a4e28), var(--stapler-pause-border, #7a4e28));
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  background-position:
+    top 5px left 5px,
+    top 5px right 5px,
+    bottom 5px left 5px,
+    bottom 5px right 5px;
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-btn:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--stapler-pause-card-bg, #ead8b6) 76%, #7a5c3c);
+  color: var(--stapler-pause-muted, #735538);
+  border-color: var(--stapler-pause-card-border, #b89563);
+  box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.14);
+  cursor: default;
 }
 
 .stapler-ui-root[data-pixel-art='true'] .stapler-btn:active:not(:disabled),

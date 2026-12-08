@@ -18,7 +18,7 @@ export type PlotActionReason =
 
 export interface PlotActionResult {
   ok: boolean;
-  action?: Exclude<FarmToolKind, 'smart'>;
+  action?: Exclude<FarmToolKind, 'smart'> | 'clear_weed';
   reason?: PlotActionReason;
   itemId?: string;
   quantity?: number;
@@ -48,6 +48,7 @@ export class FarmSimulation {
   private monthEarnings = 0;
   private currentQuota = 0;
   private totalSoldCount = 0;
+  private weedsCleared = 0;
   private firstSaleCompleted = false;
   private runStatus: 'playing' | 'auction_lost' = 'playing';
   private activeTool: FarmToolKind = 'smart';
@@ -72,6 +73,7 @@ export class FarmSimulation {
     this.monthEarnings = 0;
     this.currentQuota = this.isQuotaEnabled() ? (this.config.monthlyQuotaBase ?? 0) : 0;
     this.totalSoldCount = 0;
+    this.weedsCleared = 0;
     this.firstSaleCompleted = false;
     this.runStatus = 'playing';
     this.activeTool = 'smart';
@@ -93,6 +95,14 @@ export class FarmSimulation {
 
   bindFarmableGrid(width: number, height: number, farmableTiles: Uint8Array): void {
     this.grid.bindLayout(width, height, farmableTiles);
+  }
+
+  bindInitialWeeds(width: number, height: number, initialWeeds: Uint8Array): void {
+    this.grid.bindInitialWeeds(width, height, initialWeeds);
+  }
+
+  getWeedsCleared(): number {
+    return this.weedsCleared;
   }
 
   getDay(): number {
@@ -232,13 +242,31 @@ export class FarmSimulation {
     if (this.runStatus !== 'playing') {
       return { ok: false, reason: 'run_ended' };
     }
+
+    const requested = toolOverride ?? this.activeTool;
+
+    // Clearable weeds can be mowed on any meadow tile with Smart, Hoe, or Harvest (sickle)
+    if (
+      this.grid.hasWeed(col, row) &&
+      (requested === 'smart' || requested === 'hoe' || requested === 'harvest')
+    ) {
+      const cost = this.config.staminaCosts.clearWeed ?? 0;
+      if (cost > 0 && this.stamina < cost) {
+        return { ok: false, reason: 'low_stamina' };
+      }
+      const res = this.grid.clearWeed(col, row);
+      if (!res.ok) return { ok: false, reason: res.reason };
+      this.stamina -= cost;
+      this.weedsCleared += 1;
+      return { ok: true, action: 'clear_weed', staminaSpent: cost };
+    }
+
     if (!this.grid.isFarmable(col, row)) {
       return { ok: false, reason: 'not_farmable' };
     }
 
     const crop = this.getActiveCrop();
     const seedCount = crop ? this.getItemCount(crop.seedItemId) : 0;
-    const requested = toolOverride ?? this.activeTool;
     const resolved: Exclude<FarmToolKind, 'smart'> | null =
       requested === 'smart' ? this.grid.resolveSmartAction(col, row, seedCount > 0) : requested;
 
@@ -470,6 +498,8 @@ export class FarmSimulation {
       inventory: this.getInventoryMap(),
       sellBox: this.getSellBoxMap(),
       plots: this.grid.toSnapshot(),
+      weeds: this.grid.toWeedSnapshot(),
+      weedsCleared: this.weedsCleared,
       marketRngState: this.market.getRngState(),
       marketPrices: this.market.getPricesMap(),
     };
@@ -501,7 +531,8 @@ export class FarmSimulation {
       if (v > 0) this.sellBox.set(k, Math.floor(v));
     }
 
-    this.grid.loadSnapshot(snap.plots ?? []);
+    this.grid.loadSnapshot(snap.plots ?? [], snap.weeds);
+    this.weedsCleared = Math.max(0, Math.floor(snap.weedsCleared ?? 0));
     this.market.loadState(snap.marketRngState ?? 1337, snap.marketPrices ?? {});
     this.lastReport = null;
   }

@@ -60,6 +60,15 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     }
     expect(farmableCount).toBe(24);
 
+    // Deterministic authored weed groves present on meadow layer
+    expect(parsed.initialWeeds).toBeDefined();
+    let weedCount = 0;
+    for (let i = 0; i < (parsed.initialWeeds?.length ?? 0); i += 1) {
+      if ((parsed.initialWeeds![i] ?? 0) > 0) weedCount += 1;
+    }
+    expect(weedCount).toBeGreaterThanOrEqual(40);
+    expect(FORTRESS_MANIFEST.simulation?.weedSpriteId).toBe('weeds');
+
     // Check A* pathfinding from spawn_farm to farmable plots, sell_box, barn sleep trigger, and east road
     const built = TileMapBuilder.build(parsed);
     const spawn = parsed.spawns.spawn_farm!;

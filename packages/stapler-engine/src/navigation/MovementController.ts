@@ -455,6 +455,7 @@ export class MovementController {
   }
 
   private playIdleAnimation(): void {
+    if (this.sprite.isPlayingOneShot()) return;
     if (this.sprite.getFacing() === 'back' && this.sprite.hasAnimation('idle_back')) {
       this.sprite.playAnimation('idle_back');
     } else {
@@ -475,6 +476,7 @@ export class MovementController {
 
   private applyMovementAnimation(moving: boolean, dirZ: number): void {
     this.sprite.setMoving(moving);
+    if (this.sprite.isPlayingOneShot()) return;
     if (!moving) {
       this.playIdleAnimation();
       return;

@@ -425,6 +425,18 @@ export class EngineApp {
       if (this.playerSprite) {
         this.playerSprite.root.visible = false;
       }
+      await this.attachFarmGridRenderer(active);
+      if (
+        active.envConfig.camera &&
+        (titleCfg.cameraOffset || titleCfg.lookAtOffset || titleCfg.cameraFov !== undefined)
+      ) {
+        active.fixedCamera.applyConfig({
+          ...active.envConfig.camera,
+          ...(titleCfg.cameraOffset ? { offset: titleCfg.cameraOffset } : {}),
+          ...(titleCfg.lookAtOffset ? { lookAtOffset: titleCfg.lookAtOffset } : {}),
+          ...(titleCfg.cameraFov !== undefined ? { fov: titleCfg.cameraFov } : {}),
+        });
+      }
       const focusX = titleCfg.cameraFocus?.[0] ?? active.builtMap.parsed.width * 0.5;
       const focusZ = titleCfg.cameraFocus?.[1] ?? active.builtMap.parsed.height * 0.5;
       active.fixedCamera.snapTo(focusX, focusZ);
@@ -566,22 +578,7 @@ export class EngineApp {
     }
 
     const active = await this.sceneManager.loadEnvironment(environmentId, spawnReq);
-    if (this.simulation && active.builtMap.parsed.farmableTiles) {
-      this.simulation.bindFarmableGrid(
-        active.builtMap.parsed.width,
-        active.builtMap.parsed.height,
-        active.builtMap.parsed.farmableTiles,
-      );
-      this.farmGridRenderer = new FarmGridRenderer({
-        assets: this.assets,
-        svgLoader: this.svgLoader,
-        sprites: this.manifest.sprites,
-        crops: this.simulation.config.crops,
-      });
-      await this.farmGridRenderer.preloadCropTextures();
-      this.farmGridRenderer.sync(this.simulation.grid);
-      active.sceneRoot.add(this.farmGridRenderer.group);
-    }
+    await this.attachFarmGridRenderer(active);
     this.syncSimulationHud();
     this.viewport.attachCamera(active.fixedCamera.camera);
     this.ui.devHud?.syncState({
@@ -1011,11 +1008,40 @@ export class EngineApp {
     }
   };
 
+  private async attachFarmGridRenderer(
+    active: import('./SceneManager').ActiveSceneRuntime,
+  ): Promise<void> {
+    if (!this.simulation) return;
+    const { parsed } = active.builtMap;
+    if (!parsed.farmableTiles && !parsed.initialWeeds) return;
+
+    if (parsed.farmableTiles) {
+      this.simulation.bindFarmableGrid(parsed.width, parsed.height, parsed.farmableTiles);
+    }
+    if (parsed.initialWeeds) {
+      this.simulation.bindInitialWeeds(parsed.width, parsed.height, parsed.initialWeeds);
+    }
+    this.farmGridRenderer = new FarmGridRenderer({
+      assets: this.assets,
+      svgLoader: this.svgLoader,
+      sprites: this.manifest.sprites,
+      crops: this.simulation.config.crops,
+      weedSpriteId: this.simulation.config.weedSpriteId,
+    });
+    await this.farmGridRenderer.preloadCropTextures();
+    this.farmGridRenderer.sync(this.simulation.grid);
+    active.sceneRoot.add(this.farmGridRenderer.group);
+  }
+
   private handleFloorHover(
     tile: { col: number; row: number; x: number; z: number } | null,
   ): void {
     if (!this.simulation || !this.farmGridRenderer) return;
-    if (tile && this.simulation.grid.isFarmable(tile.col, tile.row)) {
+    if (
+      tile &&
+      (this.simulation.grid.isFarmable(tile.col, tile.row) ||
+        this.simulation.grid.hasWeed(tile.col, tile.row))
+    ) {
       this.farmGridRenderer.setHoveredTile(tile.col, tile.row);
     } else {
       this.farmGridRenderer.setHoveredTile(null, null);
@@ -1033,12 +1059,12 @@ export class EngineApp {
       return isDirectAction;
     }
 
+    const canTargetTile =
+      this.simulation.grid.isFarmable(tile.col, tile.row) ||
+      this.simulation.grid.hasWeed(tile.col, tile.row);
     const center = { x: tile.col + 0.5, z: tile.row + 0.5 };
     const reach = isDirectAction ? 2.15 : 1.85;
-    if (
-      this.simulation.grid.isFarmable(tile.col, tile.row) &&
-      Math.hypot(center.x - playerPos.x, center.z - playerPos.z) <= reach
-    ) {
+    if (canTargetTile && Math.hypot(center.x - playerPos.x, center.z - playerPos.z) <= reach) {
       if (isDirectAction) {
         mover?.faceToward(center.x, center.z);
       }
@@ -1053,7 +1079,7 @@ export class EngineApp {
       return true;
     }
 
-    if (!this.simulation.grid.isFarmable(tile.col, tile.row)) {
+    if (!canTargetTile) {
       return false;
     }
     if (!mover) return false;
@@ -1066,8 +1092,8 @@ export class EngineApp {
     if (!this.simulation) return false;
     const candidates = [
       {
-        col: Math.floor(playerPos.x + facingVec.x * 0.75),
-        row: Math.floor(playerPos.z + facingVec.z * 0.75),
+        col: Math.floor(playerPos.x + facingVec.x * 0.8),
+        row: Math.floor(playerPos.z + facingVec.z * 0.8),
       },
       {
         col: Math.floor(playerPos.x),
@@ -1075,7 +1101,10 @@ export class EngineApp {
       },
     ];
     for (const c of candidates) {
-      if (this.simulation.grid.isFarmable(c.col, c.row)) {
+      if (
+        this.simulation.grid.hasWeed(c.col, c.row) ||
+        this.simulation.grid.isFarmable(c.col, c.row)
+      ) {
         this.executePlotActionAt(c.col, c.row);
         return true;
       }
@@ -1090,7 +1119,9 @@ export class EngineApp {
     this.syncSimulationHud();
 
     if (res.ok) {
-      if (res.action === 'harvest' && res.itemId) {
+      if (res.action === 'clear_weed') {
+        this.playerSprite?.playOneShotAnimation('attack_01');
+      } else if (res.action === 'harvest' && res.itemId) {
         const crop = this.simulation.findCropByProduce(res.itemId);
         const name = crop ? this.i18n.getUi(crop.nameKey, crop.id) : res.itemId;
         this.ui?.simulationHud?.showToast(`+${res.quantity ?? 1} ${name}`);
@@ -1199,6 +1230,7 @@ export class EngineApp {
 
     if (mode === 'TITLE') {
       if (active) {
+        this.farmGridRenderer?.update(dt);
         const titleCfg = this.manifest.titleScreen;
         const focusX = titleCfg?.cameraFocus?.[0] ?? active.builtMap.parsed.width * 0.5;
         const focusZ = titleCfg?.cameraFocus?.[1] ?? active.builtMap.parsed.height * 0.5;
