@@ -1,6 +1,6 @@
 # Fortress Meadow — Third-Party Asset Credits
 
-Raw source packs live locally in the gitignored `asset-src/` directory. Only curated, converted assets used by the game are included in the repository. Original author and license text files are preserved under [docs/credits/](./docs/credits/).
+Both raw source packs (`asset-src/`) and converted third-party outputs (`public/assets/audio/`, `public/assets/models/`, and third-party character sheets in `public/assets/sprites/`) are gitignored and **not** redistributed in this repository. Only original first-party art (`onion_stages.png`, `meadow_tiles.png`), declarative game data, and local conversion recipes (`*.recipe.json`) are tracked in git. Any open-source license on this repository applies strictly to source code and original assets, not to third-party asset packs. Original author and license text files are preserved under [docs/credits/](./docs/credits/).
 
 | Category | Asset Pack | Author / Creator | License Notes | Preserved Source Files |
 |---|---|---|---|---|

@@ -21,6 +21,9 @@ import {
   type LocaleBundle,
 } from '@stapler/engine';
 import rawManifest from '../game.manifest.json';
+import audioRecipe from '../audio.recipe.json';
+import modelsRecipe from '../models.recipe.json';
+import spritesRecipe from '../sprites.recipe.json';
 import farmMeadowRaw from '../public/assets/maps/farm_meadow.tmj?raw';
 import enLocaleRaw from '../public/assets/locales/en.json?raw';
 
@@ -96,13 +99,30 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     );
     expect(sleepPath.length).toBeGreaterThanOrEqual(1);
 
-    // Verify all referenced manifest & Tiled assets exist on disk under public/assets/
+    // Verify all referenced manifest & Tiled assets either exist on disk (first-party committed assets)
+    // or match an expected gitignored third-party output declared in *.recipe.json (so CI passes without
+    // redistributing third-party binaries while still catching typos and broken references).
     const assetKeys = new Set(
       Object.keys(publicAssets).map((k) => k.replace(/^\.\.\/public/, '')),
     );
+    const externalRecipeAssetUrls = new Set<string>();
+    for (const track of audioRecipe.tracks) {
+      for (const fmt of audioRecipe.formats) {
+        externalRecipeAssetUrls.add(`${audioRecipe.publicUrlPrefix}/${track.id}.${fmt}`);
+      }
+    }
+    const modelUrlPrefix = `/${modelsRecipe.outDir.replace(/^public\/?/, '')}`;
+    for (const model of modelsRecipe.models) {
+      externalRecipeAssetUrls.add(`${modelUrlPrefix}/${model.id}.glb`);
+    }
+    for (const spr of spritesRecipe.sprites) {
+      externalRecipeAssetUrls.add(`${spritesRecipe.publicUrlPrefix}/${spr.id}.png`);
+    }
+
     const assertAssetExists = (url?: string): void => {
       if (!url) return;
-      expect(assetKeys.has(url), `Missing asset on disk: ${url}`).toBe(true);
+      if (externalRecipeAssetUrls.has(url)) return;
+      expect(assetKeys.has(url), `Missing committed asset on disk: ${url}`).toBe(true);
     };
 
     for (const spr of Object.values(FORTRESS_MANIFEST.sprites)) {

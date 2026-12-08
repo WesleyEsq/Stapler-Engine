@@ -31,7 +31,7 @@ Rather than racing against bank foreclosures or punishing deadlines, the game re
 
 ## 2. World Layout, Scale & Visual Direction
 
-Visuals combine curated low-poly 3D props and buildings with crisp nearest-neighbor 2D pixel-art `PaperSprite` characters (raw packs live in gitignored `asset-src/`; only game-ready subsets are promoted into [public/assets/](../public/assets/)):
+Visuals combine curated low-poly 3D props and buildings with crisp nearest-neighbor 2D pixel-art `PaperSprite` characters (raw packs live in gitignored `asset-src/`, and converted third-party outputs under `public/assets/{audio,models,sprites}` are also gitignored locally rather than redistributed in git; only original assets like `onion_stages.png` and `meadow_tiles.png` are tracked):
 
 ### The Meadow (Primary Environment)
 - **Wide, Uncluttered Field:** The playable farm must be substantially larger than the initial `22×18` prototype (targeting `40×36` to `56×56`+ as engine environment scale expands). Most of the central meadow should remain **open, clear grass** so the player has real room to expand crop plots and erect fortress walls around them, with only essential homestead landmarks (barn/cabin, sell box/well) tucked neatly aside.
