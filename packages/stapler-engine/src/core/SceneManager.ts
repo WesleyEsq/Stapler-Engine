@@ -14,7 +14,8 @@ import { LightingRig } from '../render/LightingRig';
 import { PaperSprite, computeSpriteCellAspect } from '../render/PaperSprite';
 import type { PropLoader } from '../render/PropLoader';
 import type { SvgTextureLoader } from '../render/SvgTextureLoader';
-import { TileMapBuilder, type BuiltTileMap } from '../render/TileMapBuilder';
+import type { TileMapBuildOptions, BuiltTileMap } from '../render/TileMapBuilder';
+import { TileMapBuilder } from '../render/TileMapBuilder';
 import {
   InteractionSystem,
   type InteractableTarget,
@@ -65,6 +66,12 @@ export interface SceneManagerOptions {
   engineConfig?: Partial<EngineConfig>;
   onTriggerFired: (event: TriggerFiredEvent, sourceNpcId?: string) => void;
   onNearestInteractableChanged?: (target: InteractableTarget | null) => void;
+  onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  onFloorClick?: (
+    tile: { col: number; row: number; x: number; z: number },
+    playerPos: Vec2,
+  ) => boolean;
+  onSpaceFallback?: (playerPos: Vec2, facingVec: Vec2) => boolean;
   /** @deprecated Use declarative Tiled objects/primitives instead for portability. */
   onSceneBuilt?: SceneBuiltHook;
 }
@@ -85,6 +92,12 @@ export class SceneManager {
   private readonly engineConfig?: Partial<EngineConfig>;
   private readonly onTriggerFired: (event: TriggerFiredEvent, sourceNpcId?: string) => void;
   private readonly onNearestInteractableChanged?: (target: InteractableTarget | null) => void;
+  private readonly onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  private readonly onFloorClick?: (
+    tile: { col: number; row: number; x: number; z: number },
+    playerPos: Vec2,
+  ) => boolean;
+  private readonly onSpaceFallback?: (playerPos: Vec2, facingVec: Vec2) => boolean;
   private readonly onSceneBuilt?: SceneBuiltHook;
 
   private active: ActiveSceneRuntime | null = null;
@@ -102,6 +115,9 @@ export class SceneManager {
     this.engineConfig = options.engineConfig;
     this.onTriggerFired = options.onTriggerFired;
     this.onNearestInteractableChanged = options.onNearestInteractableChanged;
+    this.onFloorHover = options.onFloorHover;
+    this.onFloorClick = options.onFloorClick;
+    this.onSpaceFallback = options.onSpaceFallback;
     this.onSceneBuilt = options.onSceneBuilt;
   }
 
@@ -171,9 +187,26 @@ export class SceneManager {
       throw new Error(`Environment "${environmentId}" is missing required camera config.`);
     }
 
-    const builtMap = await TileMapBuilder.loadAndBuild(envConfig.mapUrl, {
+    const mapOptions: TileMapBuildOptions & { engineConfig?: Partial<EngineConfig> } = {
       engineConfig: this.engineConfig,
-    });
+    };
+    if (envConfig.floorTileset) {
+      const ts = envConfig.floorTileset;
+      const atlasTex = await this.svgLoader.load(ts.url, {
+        width: ts.width,
+        height: ts.height,
+        scope: 'scene',
+        pixelArt: ts.pixelArt ?? true,
+      });
+      mapOptions.floorAtlas = {
+        texture: atlasTex,
+        columns: ts.columns,
+        rows: ts.rows,
+        firstGid: ts.firstGid ?? 1,
+      };
+    }
+
+    const builtMap = await TileMapBuilder.loadAndBuild(envConfig.mapUrl, mapOptions);
     const { parsed, navGrid } = builtMap;
 
     const sceneRoot = new THREE.Group();
@@ -201,7 +234,7 @@ export class SceneManager {
           scope: 'scene',
         });
         sceneRoot.add(spawned.root);
-        if (!propDef.collider) {
+        if (propDef.blocksMovement && !propDef.collider) {
           navGrid.addStaticBox(spawned.footprint);
         }
       } catch (err) {
@@ -237,6 +270,7 @@ export class SceneManager {
           targetSpawnId: trig.targetSpawnId,
           facing: trig.facing,
           scriptId: trig.scriptId,
+          action: trig.action,
         });
       } else {
         const w = Math.max(0.8, trig.bounds.maxX - trig.bounds.minX);
@@ -261,6 +295,7 @@ export class SceneManager {
           targetSpawnId: trig.targetSpawnId,
           facing: trig.facing,
           scriptId: trig.scriptId,
+          action: trig.action,
         });
       }
     }
@@ -357,6 +392,10 @@ export class SceneManager {
       agentRadius: 0.28,
       onPathChanged: (waypoints) => debugOverlay.setActivePath(waypoints),
       onNearestChanged: (target) => this.onNearestInteractableChanged?.(target),
+      onFloorHover: (tile) => this.onFloorHover?.(tile),
+      onFloorClick: (tile, playerPos) => this.onFloorClick?.(tile, playerPos) ?? false,
+      onSpaceFallback: (playerPos, facingVec) =>
+        this.onSpaceFallback?.(playerPos, facingVec) ?? false,
     });
     this.threeScene.add(mover.clickMarker);
     this.assets.registerObject3D(mover.clickMarker, 'scene');

@@ -1,6 +1,6 @@
 {
   "sourceDir": "asset-src/music/cute & silly rpg music pack",
-  "outDir": "assets/audio",
+  "outDir": "public/assets/audio",
   "publicUrlPrefix": "/assets/audio",
   "formats": ["opus"],
   "bitrates": {

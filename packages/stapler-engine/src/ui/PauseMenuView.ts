@@ -14,6 +14,7 @@ export interface PauseMenuViewOptions {
   i18n: I18nStore;
   supportedLocales: readonly string[];
   slotIds: ReadonlyArray<number | 'autosave'>;
+  subtitleKey?: string;
   callbacks: PauseMenuCallbacks;
 }
 
@@ -27,17 +28,20 @@ export class PauseMenuView {
   private readonly i18n: I18nStore;
   private readonly supportedLocales: readonly string[];
   private readonly slotIds: ReadonlyArray<number | 'autosave'>;
+  private readonly subtitleKey?: string;
   private readonly callbacks: PauseMenuCallbacks;
 
   private readonly panelEl: HTMLDivElement;
   private currentSettings: UserSettings | null = null;
   private currentSaves = new Map<number | 'autosave', SaveSlotData>();
+  private statusSummary: string | null = null;
   private activeTab: 'saves' | 'settings' = 'saves';
 
   constructor(options: PauseMenuViewOptions) {
     this.i18n = options.i18n;
     this.supportedLocales = options.supportedLocales;
     this.slotIds = options.slotIds;
+    this.subtitleKey = options.subtitleKey;
     this.callbacks = options.callbacks;
 
     this.element = document.createElement('div');
@@ -55,9 +59,14 @@ export class PauseMenuView {
     });
   }
 
-  open(settings: UserSettings, saves: Map<number | 'autosave', SaveSlotData>): void {
+  open(
+    settings: UserSettings,
+    saves: Map<number | 'autosave', SaveSlotData>,
+    statusSummary?: string | null,
+  ): void {
     this.currentSettings = { ...settings };
     this.currentSaves = new Map(saves);
+    this.statusSummary = statusSummary ?? null;
     this.element.hidden = false;
     this.render();
   }
@@ -87,9 +96,22 @@ export class PauseMenuView {
     const header = document.createElement('div');
     header.className = 'stapler-pause-header';
 
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'stapler-pause-title-wrap';
+
     const title = document.createElement('h2');
     title.dataset.testid = 'pause-title';
     title.textContent = t('pause_title', 'Paused');
+    titleWrap.appendChild(title);
+
+    if (this.subtitleKey) {
+      const sub = document.createElement('div');
+      sub.className = 'stapler-pause-subtitle';
+      sub.textContent = t(this.subtitleKey, '');
+      if (sub.textContent.length > 0) {
+        titleWrap.appendChild(sub);
+      }
+    }
 
     const resumeBtn = document.createElement('button');
     resumeBtn.type = 'button';
@@ -98,8 +120,16 @@ export class PauseMenuView {
     resumeBtn.textContent = t('pause_resume', 'Resume');
     resumeBtn.onclick = () => this.callbacks.onResume();
 
-    header.append(title, resumeBtn);
+    header.append(titleWrap, resumeBtn);
     this.panelEl.appendChild(header);
+
+    if (this.statusSummary) {
+      const ledgerStrip = document.createElement('div');
+      ledgerStrip.className = 'stapler-pause-ledger';
+      ledgerStrip.dataset.testid = 'pause-ledger-summary';
+      ledgerStrip.textContent = this.statusSummary;
+      this.panelEl.appendChild(ledgerStrip);
+    }
 
     // Tabs (Save / Load vs Settings)
     const tabs = document.createElement('div');

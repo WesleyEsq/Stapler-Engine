@@ -92,3 +92,13 @@ export type { DialogueViewOptions } from './ui/DialogueView';
 export { PauseMenuView } from './ui/PauseMenuView';
 export type { PauseMenuCallbacks, PauseMenuViewOptions } from './ui/PauseMenuView';
 export { LoadingView } from './ui/LoadingView';
+export { SimulationHudView } from './ui/SimulationHudView';
+export type { SimulationHudCallbacks, SimulationHudViewOptions } from './ui/SimulationHudView';
+
+export { FarmGrid, plotKey } from './simulation/FarmGrid';
+export type { FarmPlotMutationReason, FarmPlotMutationResult } from './simulation/FarmGrid';
+export { MarketBoard } from './simulation/MarketBoard';
+export { FarmSimulation } from './simulation/FarmSimulation';
+export type { PlotActionReason, PlotActionResult, PurchaseResult } from './simulation/FarmSimulation';
+export { FarmGridRenderer } from './render/FarmGridRenderer';
+export type { FarmGridRendererOptions } from './render/FarmGridRenderer';

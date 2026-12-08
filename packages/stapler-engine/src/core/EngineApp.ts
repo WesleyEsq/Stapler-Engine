@@ -28,6 +28,8 @@ import { PaperSprite, computeSpriteCellAspect } from '../render/PaperSprite';
 import { PropLoader } from '../render/PropLoader';
 import { SvgTextureLoader } from '../render/SvgTextureLoader';
 import { ViewportManager } from '../render/ViewportManager';
+import { FarmGridRenderer } from '../render/FarmGridRenderer';
+import { FarmSimulation } from '../simulation/FarmSimulation';
 import { UIOverlay } from '../ui/UIOverlay';
 import type { InteractableTarget, TriggerFiredEvent } from '../navigation/InteractionSystem';
 
@@ -81,6 +83,8 @@ export class EngineApp {
   private sceneManager: SceneManager | null = null;
   private dialogueRunner: DialogueRunner | null = null;
   private ui: UIOverlay | null = null;
+  private simulation: FarmSimulation | null = null;
+  private farmGridRenderer: FarmGridRenderer | null = null;
 
   private readonly scriptCache = new Map<string, DialogueStatement[]>();
   private readonly preloadedImageUrls = new Set<string>();
@@ -89,6 +93,7 @@ export class EngineApp {
   private activeDialogueScriptId: string | null = null;
   private activeVnFallback: { environmentId: string; spawnId?: string } | null = null;
   private pauseReturnMode: 'EXPLORE' | 'DIALOGUE' = 'EXPLORE';
+  private bgmBeforePause: string | null = null;
   private lastNearestTarget: InteractableTarget | null = null;
   private pendingAsyncAction = false;
 
@@ -97,6 +102,7 @@ export class EngineApp {
   private fpsAccum = 0;
   private fpsFrames = 0;
   private fpsDisplay = 60;
+  private lastHudClockHalfSec = -1;
   private disposed = false;
 
   constructor(options: EngineAppOptions) {
@@ -133,6 +139,9 @@ export class EngineApp {
     this.threeScene.background = new THREE.Color(options.backgroundColor ?? '#232631');
     this.svgLoader = new SvgTextureLoader(this.assets);
     this.propLoader = new PropLoader(this.assets);
+    if (this.manifest.simulation) {
+      this.simulation = new FarmSimulation(this.manifest.simulation);
+    }
   }
 
   getMode(): EngineMode {
@@ -233,6 +242,63 @@ export class EngineApp {
         onEraseSlot: (slotId) => this.eraseSlot(slotId),
         onSettingsChanged: (next) => this.updateSettings(next),
       },
+      simulationCallbacks: this.simulation
+        ? {
+            onSelectTool: (tool) => {
+              this.simulation?.setActiveTool(tool);
+              this.syncSimulationHud();
+            },
+            onBuySeeds: (cropId, qty) => {
+              if (!this.simulation) return;
+              const res = this.simulation.buySeeds(cropId, qty);
+              if (res.ok) {
+                this.ui?.simulationHud?.showToast(
+                  `${this.i18n.getUi('toast_bought_seeds', 'Bought seeds')} (-${res.cost}g)`,
+                );
+              } else {
+                this.ui?.simulationHud?.showToast(
+                  this.i18n.getUi('toast_not_enough_gold', 'Not enough gold!'),
+                );
+              }
+              this.syncSimulationHud();
+            },
+            onDepositSellBox: (itemId, qty) => {
+              if (!this.simulation) return;
+              if (this.simulation.depositToSellBox(itemId, qty)) {
+                this.ui?.simulationHud?.showToast(
+                  this.i18n.getUi('toast_deposited_sellbox', 'Placed in Sell Box'),
+                );
+              }
+              this.syncSimulationHud();
+            },
+            onWithdrawSellBox: (itemId, qty) => {
+              this.simulation?.withdrawFromSellBox(itemId, qty);
+              this.syncSimulationHud();
+            },
+            onEndDay: () => {
+              this.triggerEndOfDay();
+            },
+            onTogglePause: () => {
+              const mode = this.getMode();
+              if (mode === 'EXPLORE' || mode === 'DIALOGUE') {
+                void this.openPauseMenu();
+              } else if (mode === 'PAUSED') {
+                this.resumeFromPause();
+              }
+            },
+            onNewRun: () => {
+              if (!this.simulation) return;
+              this.simulation.reset();
+              this.farmGridRenderer?.sync(this.simulation.grid);
+              this.syncSimulationHud();
+              this.refreshSimulationMoverLock();
+            },
+            onModalChanged: () => {
+              this.refreshSimulationMoverLock();
+              this.syncSimulationHud();
+            },
+          }
+        : undefined,
     });
     this.ui.setEngineState(this.fsm.getMode(), this.state.environmentId);
     this.bus.on('mode:changed', ({ to }) => {
@@ -300,6 +366,9 @@ export class EngineApp {
         this.lastNearestTarget = target;
         this.refreshInteractPrompt();
       },
+      onFloorHover: (tile) => this.handleFloorHover(tile),
+      onFloorClick: (tile, playerPos) => this.handleFloorClick(tile, playerPos),
+      onSpaceFallback: (playerPos, facingVec) => this.handleSpaceFallback(playerPos, facingVec),
       onTriggerFired: (evt, sourceNpcId) => this.handleTriggerFired(evt, sourceNpcId),
     });
 
@@ -338,6 +407,7 @@ export class EngineApp {
     this.activeVnFallback = null;
 
     this.sceneManager.getActive()?.mover.setEnabled(false, { snapToIdle: true });
+    this.farmGridRenderer = null;
     this.fsm.transition('LOADING');
     this.ui.setInteractPrompt(null);
     this.lastNearestTarget = null;
@@ -396,6 +466,23 @@ export class EngineApp {
     }
 
     const active = await this.sceneManager.loadEnvironment(environmentId, spawnReq);
+    if (this.simulation && active.builtMap.parsed.farmableTiles) {
+      this.simulation.bindFarmableGrid(
+        active.builtMap.parsed.width,
+        active.builtMap.parsed.height,
+        active.builtMap.parsed.farmableTiles,
+      );
+      this.farmGridRenderer = new FarmGridRenderer({
+        assets: this.assets,
+        svgLoader: this.svgLoader,
+        sprites: this.manifest.sprites,
+        crops: this.simulation.config.crops,
+      });
+      await this.farmGridRenderer.preloadCropTextures();
+      this.farmGridRenderer.sync(this.simulation.grid);
+      active.sceneRoot.add(this.farmGridRenderer.group);
+    }
+    this.syncSimulationHud();
     this.viewport.attachCamera(active.fixedCamera.camera);
     this.ui.devHud?.syncState({
       dynamicLighting: active.lighting.isDynamicLightingEnabled(),
@@ -491,8 +578,15 @@ export class EngineApp {
       this.ui.setInteractPrompt(null);
     }
     this.fsm.transition('PAUSED');
+    if (this.manifest.pauseBgmId) {
+      this.bgmBeforePause = this.audio.getActiveBgmId();
+      void this.audio.playBgm(this.manifest.pauseBgmId, 0.25);
+    }
     const saves = await this.saves.listSaves();
-    this.ui.pauseMenu.open(this.settings, saves);
+    const summary = this.simulation
+      ? `${this.i18n.getUi('hud_month', 'Month')} ${this.simulation.getMonth()} · ${this.i18n.getUi('hud_day', 'Day')} ${this.simulation.getDay()}/${this.simulation.config.daysPerMonth} · ${this.simulation.getMoney()}g · ${this.i18n.getUi('hud_quota', 'Quota')}: ${this.simulation.getCurrentQuota()}g`
+      : null;
+    this.ui.pauseMenu.open(this.settings, saves, summary);
   }
 
   resumeFromPause(): void {
@@ -500,8 +594,13 @@ export class EngineApp {
     this.ui.pauseMenu.close();
     const targetMode = this.pauseReturnMode;
     this.fsm.transition(targetMode);
+    if (this.manifest.pauseBgmId && this.bgmBeforePause) {
+      const restoreTrack = this.bgmBeforePause;
+      this.bgmBeforePause = null;
+      void this.audio.playBgm(restoreTrack, 0.35);
+    }
     if (targetMode === 'EXPLORE') {
-      this.sceneManager?.getActive()?.mover.setEnabled(true);
+      this.refreshSimulationMoverLock();
       this.refreshInteractPrompt();
     }
   }
@@ -510,6 +609,9 @@ export class EngineApp {
     if (this.sceneManager?.getActive() && this.playerSprite) {
       const pos = this.playerSprite.getPosition();
       this.state.setPlayerState(pos.x, pos.z, this.playerSprite.getFacing());
+    }
+    if (this.simulation) {
+      this.state.simulationSnapshot = this.simulation.toSnapshot();
     }
     const payload = this.state.toSaveSlotData(slotId);
     await this.saves.save(slotId, payload);
@@ -526,6 +628,9 @@ export class EngineApp {
     if (!data) return;
 
     this.state.applySaveSlotData(data);
+    if (this.simulation && data.simulation) {
+      this.simulation.loadSnapshot(data.simulation);
+    }
     const position: Vec2 = { x: data.player.x, z: data.player.z };
     await this.transitionToEnvironment(
       data.environmentId,
@@ -609,6 +714,21 @@ export class EngineApp {
     const active = this.sceneManager?.getActive();
     const resolvedNpcId =
       sourceNpcId ?? (active?.npcController.getNpcPosition(evt.id) ? evt.id : undefined);
+
+    if (evt.action && this.simulation && this.ui?.simulationHud) {
+      if (evt.action === 'sell_box') {
+        this.ui.simulationHud.openSellBoxModal();
+        return;
+      }
+      if (evt.action === 'sleep') {
+        this.triggerEndOfDay();
+        return;
+      }
+      if (evt.action === 'market') {
+        this.ui.simulationHud.openMarketModal();
+        return;
+      }
+    }
 
     if (evt.scriptId) {
       void this.startDialogue(evt.scriptId, resolvedNpcId);
@@ -707,6 +827,14 @@ export class EngineApp {
         this.ui.dialogue.setUiHidden(false);
         return;
       }
+      if (mode === 'EXPLORE' && this.ui?.simulationHud?.isModalOpen()) {
+        if (this.ui.simulationHud.getActiveModal() !== 'settlement') {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.ui.simulationHud.closeModals();
+        }
+        return;
+      }
       if (mode === 'EXPLORE' || mode === 'DIALOGUE') {
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -717,6 +845,27 @@ export class EngineApp {
         this.resumeFromPause();
       }
       return;
+    }
+
+    if (mode === 'EXPLORE' && this.simulation && this.ui?.simulationHud && !e.repeat) {
+      const toolByKey: Record<string, 'smart' | 'hoe' | 'seed' | 'water' | 'harvest'> = {
+        Digit1: 'smart',
+        Digit2: 'hoe',
+        Digit3: 'seed',
+        Digit4: 'water',
+        Digit5: 'harvest',
+      };
+      const selectedTool = toolByKey[e.code];
+      if (selectedTool) {
+        this.simulation.setActiveTool(selectedTool);
+        this.syncSimulationHud();
+        return;
+      }
+      if (e.code === 'KeyM' && this.ui.simulationHud.getActiveModal() !== 'settlement') {
+        e.preventDefault();
+        this.ui.simulationHud.openMarketModal();
+        return;
+      }
     }
 
     if (mode === 'DIALOGUE' && e.code === 'KeyH' && !e.repeat) {
@@ -732,6 +881,143 @@ export class EngineApp {
       this.ui?.dialogue.handleAdvanceInput();
     }
   };
+
+  private handleFloorHover(
+    tile: { col: number; row: number; x: number; z: number } | null,
+  ): void {
+    if (!this.simulation || !this.farmGridRenderer) return;
+    if (tile && this.simulation.grid.isFarmable(tile.col, tile.row)) {
+      this.farmGridRenderer.setHoveredTile(tile.col, tile.row);
+    } else {
+      this.farmGridRenderer.setHoveredTile(null, null);
+    }
+  }
+
+  private handleFloorClick(
+    tile: { col: number; row: number; x: number; z: number },
+    playerPos: Vec2,
+  ): boolean {
+    if (!this.simulation || !this.simulation.grid.isFarmable(tile.col, tile.row)) {
+      return false;
+    }
+    const center = { x: tile.col + 0.5, z: tile.row + 0.5 };
+    const reach = 1.85;
+    if (Math.hypot(center.x - playerPos.x, center.z - playerPos.z) <= reach) {
+      this.executePlotActionAt(tile.col, tile.row);
+      return true;
+    }
+    const mover = this.sceneManager?.getActive()?.mover;
+    if (!mover) return false;
+    return mover.walkToAndExecute(center, 1.45, () => {
+      this.executePlotActionAt(tile.col, tile.row);
+    });
+  }
+
+  private handleSpaceFallback(playerPos: Vec2, facingVec: Vec2): boolean {
+    if (!this.simulation) return false;
+    const candidates = [
+      {
+        col: Math.floor(playerPos.x + facingVec.x * 0.75),
+        row: Math.floor(playerPos.z + facingVec.z * 0.75),
+      },
+      {
+        col: Math.floor(playerPos.x),
+        row: Math.floor(playerPos.z),
+      },
+    ];
+    for (const c of candidates) {
+      if (this.simulation.grid.isFarmable(c.col, c.row)) {
+        this.executePlotActionAt(c.col, c.row);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private executePlotActionAt(col: number, row: number): void {
+    if (!this.simulation) return;
+    const res = this.simulation.performPlotAction(col, row);
+    this.farmGridRenderer?.sync(this.simulation.grid);
+    this.syncSimulationHud();
+
+    if (res.ok) {
+      if (res.action === 'harvest' && res.itemId) {
+        const crop = this.simulation.findCropByProduce(res.itemId);
+        const name = crop ? this.i18n.getUi(crop.nameKey, crop.id) : res.itemId;
+        this.ui?.simulationHud?.showToast(`+${res.quantity ?? 1} ${name}`);
+      } else if (res.action === 'seed') {
+        this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_planted', 'Planted seed'));
+      } else if (res.action === 'water') {
+        this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_watered', 'Watered plot'));
+      } else if (res.action === 'hoe') {
+        this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_tilled', 'Tilled soil'));
+      }
+      this.bus.emit('sim:updated', {
+        day: this.simulation.getDay(),
+        month: this.simulation.getMonth(),
+        money: this.simulation.getMoney(),
+        stamina: this.simulation.getStamina(),
+      });
+    } else if (res.reason === 'low_stamina') {
+      this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_low_stamina', 'Not enough stamina! Sleep at the Barn.'));
+    } else if (res.reason === 'no_seeds') {
+      this.ui?.simulationHud?.showToast(this.i18n.getUi('toast_no_seeds', 'Out of seeds! Buy more in Market [M].'));
+    }
+  }
+
+  private triggerEndOfDay(): void {
+    if (!this.simulation || this.simulation.getRunStatus() !== 'playing') return;
+    const report = this.simulation.endDay();
+    this.onDaySettled(report);
+  }
+
+  private onDaySettled(report: import('../types/contracts').DaySettlementReport): void {
+    if (!this.simulation) return;
+    this.lastHudClockHalfSec = -1;
+    this.farmGridRenderer?.sync(this.simulation.grid);
+    this.syncSimulationHud();
+    this.ui?.simulationHud?.openSettlementModal(report);
+    this.refreshSimulationMoverLock();
+    this.bus.emit('sim:day_settled', report);
+  }
+
+  private refreshSimulationMoverLock(): void {
+    const mover = this.sceneManager?.getActive()?.mover;
+    if (!mover) return;
+    const modalBlocking = this.ui?.simulationHud?.isBlockingGameplay() ?? false;
+    mover.setEnabled(this.fsm.getMode() === 'EXPLORE' && !modalBlocking, {
+      snapToIdle: modalBlocking,
+    });
+  }
+
+  private syncSimulationHud(): void {
+    if (!this.simulation || !this.ui?.simulationHud) return;
+    const activeEnv = this.sceneManager?.getActive()?.envConfig;
+    const modalBlocking = this.ui.simulationHud.isBlockingGameplay();
+    this.ui.simulationHud.update({
+      month: this.simulation.getMonth(),
+      day: this.simulation.getDay(),
+      daysPerMonth: this.simulation.config.daysPerMonth,
+      dayProgress: this.simulation.getDayProgress(),
+      dayDurationSeconds: this.simulation.config.dayDurationSeconds,
+      dayElapsedSeconds: this.simulation.getDayElapsedSeconds(),
+      money: this.simulation.getMoney(),
+      currentQuota: this.simulation.getCurrentQuota(),
+      stamina: this.simulation.getStamina(),
+      maxStamina: this.simulation.getMaxStamina(),
+      activeTool: this.simulation.getActiveTool(),
+      activeCropId: this.simulation.getActiveCropId(),
+      crops: this.simulation.config.crops,
+      inventory: this.simulation.getInventoryMap(),
+      sellBox: this.simulation.getSellBoxMap(),
+      marketEntries: this.simulation.getMarketEntries(),
+      sellBoxEstimatedPayout: this.simulation.estimateSellBoxPayout(),
+      firstSaleCompleted: this.simulation.hasCompletedFirstSale(),
+      totalSoldCount: this.simulation.getTotalSoldCount(),
+      runStatus: this.simulation.getRunStatus(),
+      clockPaused: this.fsm.getMode() !== 'EXPLORE' || activeEnv?.pausesClock === true || modalBlocking,
+    });
+  }
 
   private readonly tick = (now: number): void => {
     if (this.disposed) return;
@@ -768,6 +1054,22 @@ export class EngineApp {
 
       if (mode !== 'PAUSED' && mode !== 'LOADING') {
         this.playerSprite.update(dt);
+        this.farmGridRenderer?.update(dt);
+        if (mode === 'EXPLORE' && this.simulation) {
+          const modalOpen = this.ui?.simulationHud?.isBlockingGameplay() ?? false;
+          const clockPaused = active.envConfig.pausesClock === true || modalOpen;
+          const autoReport = this.simulation.tickClock(dt, clockPaused);
+          if (autoReport) {
+            this.lastHudClockHalfSec = -1;
+            this.onDaySettled(autoReport);
+          } else if (!clockPaused) {
+            const halfSec = Math.floor(this.simulation.getDayElapsedSeconds() * 2);
+            if (halfSec !== this.lastHudClockHalfSec) {
+              this.lastHudClockHalfSec = halfSec;
+              this.syncSimulationHud();
+            }
+          }
+        }
         const pos = this.playerSprite.getPosition();
         this.state.setPlayerState(pos.x, pos.z, this.playerSprite.getFacing());
         active.npcController.update(dt, { mode, playerPos: pos, playerRadius: 0.28 });

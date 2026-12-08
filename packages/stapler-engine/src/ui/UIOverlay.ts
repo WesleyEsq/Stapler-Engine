@@ -4,6 +4,10 @@ import { DevHudView, type DevHudCallbacks } from './DevHudView';
 import { DialogueView } from './DialogueView';
 import { LoadingView } from './LoadingView';
 import { PauseMenuView, type PauseMenuCallbacks } from './PauseMenuView';
+import {
+  SimulationHudView,
+  type SimulationHudCallbacks,
+} from './SimulationHudView';
 
 export interface UIOverlayOptions {
   container: HTMLElement;
@@ -18,6 +22,7 @@ export interface UIOverlayOptions {
     subtitle?: string;
     callbacks: DevHudCallbacks;
   };
+  simulationCallbacks?: SimulationHudCallbacks;
   onDialogueAdvance: () => void;
   pauseCallbacks: PauseMenuCallbacks;
 }
@@ -32,6 +37,7 @@ const STYLE_TAG_ID = 'stapler-engine-ui-styles';
 export class UIOverlay {
   readonly root: HTMLDivElement;
   readonly devHud: DevHudView | null;
+  readonly simulationHud: SimulationHudView | null;
   readonly dialogue: DialogueView;
   readonly pauseMenu: PauseMenuView;
   readonly loading: LoadingView;
@@ -79,8 +85,17 @@ export class UIOverlay {
       i18n: options.i18n,
       supportedLocales: options.supportedLocales,
       slotIds: options.slotIds,
+      subtitleKey: options.theme?.pauseSubtitleKey,
       callbacks: options.pauseCallbacks,
     });
+
+    this.simulationHud = options.simulationCallbacks
+      ? new SimulationHudView({
+          parent: this.root,
+          i18n: options.i18n,
+          callbacks: options.simulationCallbacks,
+        })
+      : null;
 
     this.loading = new LoadingView(this.root);
   }
@@ -121,6 +136,18 @@ export class UIOverlay {
     if (theme.cgTransitionMs !== undefined) {
       setVar('--stapler-cg-transition-ms', `${theme.cgTransitionMs}ms`);
     }
+    setVar('--stapler-pause-backdrop', theme.pauseBackdrop);
+    setVar('--stapler-pause-bg', theme.pausePanelBackground);
+    setVar('--stapler-pause-text', theme.pausePanelTextColor);
+    setVar('--stapler-pause-border', theme.pausePanelBorderColor);
+    setVar('--stapler-pause-border-width', theme.pausePanelBorderWidth);
+    setVar('--stapler-pause-radius', theme.pausePanelRadius);
+    setVar('--stapler-pause-shadow', theme.pausePanelShadow);
+    setVar('--stapler-pause-card-bg', theme.pauseCardBackground);
+    setVar('--stapler-pause-card-border', theme.pauseCardBorderColor);
+    setVar('--stapler-pause-muted', theme.pauseMutedTextColor);
+    setVar('--stapler-pause-primary-bg', theme.pausePrimaryBackground);
+    setVar('--stapler-pause-primary-text', theme.pausePrimaryTextColor);
   }
 
   setEngineState(mode: EngineMode, environmentId: string): void {
@@ -138,6 +165,7 @@ export class UIOverlay {
   }
 
   dispose(): void {
+    this.simulationHud?.dispose();
     this.root.remove();
   }
 }
@@ -449,7 +477,7 @@ function ensureDefaultStyles(): void {
   inset: 0;
   z-index: 10;
   pointer-events: auto;
-  background: rgba(16, 18, 26, 0.72);
+  background: var(--stapler-pause-backdrop, rgba(16, 18, 26, 0.72));
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
@@ -462,31 +490,57 @@ function ensureDefaultStyles(): void {
   max-height: 86vh;
   display: flex;
   flex-direction: column;
-  background: #1f222d;
-  color: #f4f1ea;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 14px;
+  background: var(--stapler-pause-bg, #1f222d);
+  color: var(--stapler-pause-text, #f4f1ea);
+  border: var(--stapler-pause-border-width, 1px) solid var(--stapler-pause-border, rgba(255, 255, 255, 0.16));
+  border-radius: var(--stapler-pause-radius, 14px);
   padding: 18px 20px;
   gap: 14px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--stapler-pause-shadow, 0 20px 50px rgba(0, 0, 0, 0.55));
 }
 
 .stapler-pause-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+}
+
+.stapler-pause-header h2 {
+  margin: 0;
+}
+
+.stapler-pause-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stapler-pause-subtitle {
+  font-size: 0.8em;
+  color: var(--stapler-pause-muted, #b7bdcc);
+}
+
+.stapler-pause-ledger {
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.12));
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 0.85em;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .stapler-pause-tabs {
   display: flex;
   gap: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.12));
   padding-bottom: 10px;
 }
 
 .stapler-tab {
-  background: rgba(255, 255, 255, 0.08);
-  color: #cfd3df;
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.08));
+  color: var(--stapler-pause-muted, #cfd3df);
   border: 1px solid transparent;
   border-radius: 8px;
   padding: 6px 14px;
@@ -495,9 +549,9 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-tab.is-active {
-  background: rgba(255, 134, 79, 0.22);
-  border-color: rgba(255, 134, 79, 0.65);
-  color: #fff4ec;
+  background: color-mix(in srgb, var(--stapler-accent, #ff864f) 24%, transparent);
+  border-color: var(--stapler-accent, rgba(255, 134, 79, 0.65));
+  color: var(--stapler-pause-text, #fff4ec);
 }
 
 .stapler-pause-body {
@@ -518,21 +572,21 @@ function ensureDefaultStyles(): void {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.08));
   border-radius: 9px;
   padding: 9px 12px;
 }
 
 .stapler-save-slot-name { font-weight: 700; font-size: 0.95em; }
-.stapler-save-detail { font-size: 0.8em; color: #b7bdcc; }
+.stapler-save-detail { font-size: 0.8em; color: var(--stapler-pause-muted, #b7bdcc); }
 .stapler-save-actions,
 .stapler-audio-control { display: flex; align-items: center; gap: 6px; }
 
 .stapler-btn {
-  background: rgba(255, 255, 255, 0.11);
-  color: #f7f5f0;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.11));
+  color: var(--stapler-pause-text, #f7f5f0);
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.2));
   border-radius: 7px;
   padding: 5px 11px;
   font-size: 0.85em;
@@ -540,18 +594,263 @@ function ensureDefaultStyles(): void {
   cursor: pointer;
 }
 
-.stapler-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.stapler-btn:hover:not(:disabled) { filter: brightness(1.1); }
 .stapler-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.stapler-btn-primary { background: #e87245; border-color: #f38c63; color: #fff; }
-.stapler-btn-primary:hover:not(:disabled) { background: #f27e51; }
-.stapler-btn-danger { border-color: rgba(255, 100, 100, 0.45); color: #ffb4b4; }
+.stapler-btn-primary {
+  background: var(--stapler-pause-primary-bg, #e87245);
+  border-color: var(--stapler-accent, #f38c63);
+  color: var(--stapler-pause-primary-text, #fff);
+}
+.stapler-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.stapler-btn-danger { border-color: rgba(220, 80, 70, 0.55); color: #e25f5f; }
 
 .stapler-select {
-  background: #2b2f3d;
-  color: #f5f5f5;
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: var(--stapler-pause-card-bg, #2b2f3d);
+  color: var(--stapler-pause-text, #f5f5f5);
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.22));
   border-radius: 7px;
   padding: 5px 10px;
+}
+
+/* Simulation HUD & Modals */
+.stapler-sim-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.stapler-sim-status {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  pointer-events: auto;
+  width: min(310px, 88vw);
+  background: var(--stapler-pause-bg, rgba(28, 25, 22, 0.92));
+  color: var(--stapler-pause-text, #f4efe6);
+  border: 2px solid var(--stapler-pause-border, rgba(255, 255, 255, 0.2));
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+}
+
+.stapler-sim-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.stapler-sim-small {
+  font-size: 0.78em;
+  color: var(--stapler-pause-muted, #c9c3b8);
+}
+
+.stapler-sim-badge {
+  font-weight: 700;
+  font-size: 0.88em;
+}
+
+.stapler-sim-clock {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  font-size: 0.86em;
+}
+
+.stapler-sim-clock.is-dusk {
+  color: #e67e22;
+}
+
+.stapler-sim-money {
+  font-weight: 800;
+  font-size: 1.05em;
+  color: var(--stapler-accent, #f2a93b);
+}
+
+.stapler-sim-quota {
+  font-size: 0.8em;
+  color: var(--stapler-pause-muted, #cfc8bc);
+}
+
+.stapler-sim-bag {
+  font-size: 0.78em;
+  padding-top: 2px;
+  border-top: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.12));
+}
+
+.stapler-sim-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+
+.stapler-sim-bar-fill {
+  height: 100%;
+  transition: width 0.15s ease;
+}
+
+.stapler-sim-bar-fill.is-day { background: #64b5f6; }
+.stapler-sim-bar-fill.is-dusk { background: #ef8334; }
+.stapler-sim-bar-fill.is-stamina { background: #6bbf59; }
+
+.stapler-sim-hotbar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 96vw;
+  background: var(--stapler-pause-bg, rgba(28, 25, 22, 0.92));
+  color: var(--stapler-pause-text, #f4efe6);
+  border: 2px solid var(--stapler-pause-border, rgba(255, 255, 255, 0.2));
+  border-radius: 12px;
+  padding: 7px 10px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
+}
+
+.stapler-sim-tool-btn,
+.stapler-sim-action-btn {
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.08));
+  color: var(--stapler-pause-text, #f4efe6);
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.18));
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.78em;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.stapler-sim-tool-btn.is-active,
+.stapler-sim-action-btn.is-active {
+  background: var(--stapler-pause-primary-bg, #d97a38);
+  color: var(--stapler-pause-primary-text, #fff);
+  border-color: var(--stapler-accent, #f2a93b);
+}
+
+.stapler-sim-sep {
+  width: 1px;
+  height: 22px;
+  background: var(--stapler-pause-card-border, rgba(255, 255, 255, 0.2));
+  margin: 0 2px;
+}
+
+.stapler-sim-toast {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  background: var(--stapler-pause-bg, rgba(24, 24, 28, 0.94));
+  color: var(--stapler-pause-text, #fff);
+  border: 1px solid var(--stapler-accent, #f2a93b);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 0.82em;
+  font-weight: 700;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.stapler-sim-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: auto;
+  background: var(--stapler-pause-backdrop, rgba(16, 18, 26, 0.65));
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.stapler-sim-modal {
+  width: min(560px, 94vw);
+  max-height: 84vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--stapler-pause-bg, #1f222d);
+  color: var(--stapler-pause-text, #f4f1ea);
+  border: var(--stapler-pause-border-width, 2px) solid var(--stapler-pause-border, rgba(255, 255, 255, 0.2));
+  border-radius: var(--stapler-pause-radius, 14px);
+  padding: 18px 20px;
+  box-shadow: var(--stapler-pause-shadow, 0 20px 50px rgba(0, 0, 0, 0.55));
+}
+
+.stapler-sim-modal-sub {
+  font-size: 0.84em;
+  color: var(--stapler-pause-muted, #c5c9d4);
+}
+
+.stapler-sim-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stapler-sim-modal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.14));
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+
+.stapler-sim-modal-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stapler-sim-modal-name {
+  font-weight: 700;
+  font-size: 0.94em;
+}
+
+.stapler-sim-modal-detail {
+  font-size: 0.8em;
+  color: var(--stapler-pause-muted, #b7bdcc);
+}
+
+.stapler-sim-modal-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stapler-sim-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-weight: 700;
+  font-size: 0.88em;
+  padding-top: 6px;
+  border-top: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.14));
+}
+
+.stapler-sim-mvp-banner {
+  background: color-mix(in srgb, #53a64b 22%, var(--stapler-pause-card-bg, transparent));
+  border: 2px solid #53a64b;
+  border-radius: 9px;
+  padding: 10px 12px;
+  font-weight: 800;
+  font-size: 0.92em;
+  text-align: center;
 }
 
 .stapler-loading-overlay {

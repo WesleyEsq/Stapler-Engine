@@ -24,6 +24,15 @@ export interface MovementControllerOptions {
   onHoverChanged?: (target: InteractableTarget | null) => void;
   /** Called whenever the nearest Spacebar-range interactable changes. */
   onNearestChanged?: (target: InteractableTarget | null) => void;
+  /** Optional floor-tile hover callback `(col, row, x, z)` when not hovering an interactable. */
+  onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  /** Optional floor-tile click hook; return `true` if handled instead of standard walk-to-tile. */
+  onFloorClick?: (
+    tile: { col: number; row: number; x: number; z: number },
+    playerPos: Vec2,
+  ) => boolean;
+  /** Optional Spacebar fallback when no interactable target is in range; return `true` if handled. */
+  onSpaceFallback?: (playerPos: Vec2, facingVec: Vec2) => boolean;
 }
 
 /**
@@ -48,6 +57,12 @@ export class MovementController {
   private readonly onPathChanged?: (waypoints: readonly Vec2[]) => void;
   private readonly onHoverChanged?: (target: InteractableTarget | null) => void;
   private readonly onNearestChanged?: (target: InteractableTarget | null) => void;
+  private readonly onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
+  private readonly onFloorClick?: (
+    tile: { col: number; row: number; x: number; z: number },
+    playerPos: Vec2,
+  ) => boolean;
+  private readonly onSpaceFallback?: (playerPos: Vec2, facingVec: Vec2) => boolean;
 
   private readonly keysDown = new Set<string>();
   private readonly raycaster = new THREE.Raycaster();
@@ -55,6 +70,7 @@ export class MovementController {
 
   private waypoints: Vec2[] = [];
   private pendingInteractable: InteractableTarget | null = null;
+  private pendingArrivalCallback: (() => void) | null = null;
   private hoveredInteractable: InteractableTarget | null = null;
   private nearestInteractable: InteractableTarget | null = null;
   private lastFacingVec: Vec2 = { x: 1, z: 0 };
@@ -74,6 +90,9 @@ export class MovementController {
     this.onPathChanged = options.onPathChanged;
     this.onHoverChanged = options.onHoverChanged;
     this.onNearestChanged = options.onNearestChanged;
+    this.onFloorHover = options.onFloorHover;
+    this.onFloorClick = options.onFloorClick;
+    this.onSpaceFallback = options.onSpaceFallback;
 
     const ringGeo = new THREE.RingGeometry(0.16, 0.24, 24);
     ringGeo.rotateX(-Math.PI / 2);
@@ -116,8 +135,45 @@ export class MovementController {
   cancelPath(): void {
     this.waypoints = [];
     this.pendingInteractable = null;
+    this.pendingArrivalCallback = null;
     this.clickMarker.visible = false;
     this.onPathChanged?.([]);
+  }
+
+  /**
+   * Finds a walkable path near `targetPos` (within `arrivalRadius`), walks there,
+   * and executes `callback` upon arrival. Returns `false` if unreachable.
+   */
+  walkToAndExecute(targetPos: Vec2, arrivalRadius: number, callback: () => void): boolean {
+    const pos = this.sprite.getPosition();
+    if (Math.hypot(targetPos.x - pos.x, targetPos.z - pos.z) <= arrivalRadius) {
+      this.cancelPath();
+      callback();
+      return true;
+    }
+
+    const approach = this.interactions.findApproachPoint(
+      this.navGrid,
+      pos,
+      { id: '__tile_target', kind: 'prop', x: targetPos.x, z: targetPos.z, interactionRadius: arrivalRadius },
+      this.agentRadius,
+    );
+    const goal = approach ?? targetPos;
+    const path = Pathfinder.findPath(this.navGrid, pos, goal, {
+      agentRadius: this.agentRadius,
+      smooth: true,
+    });
+    if (path.length === 0) return false;
+
+    this.waypoints = path;
+    this.pendingInteractable = null;
+    this.pendingArrivalCallback = callback;
+    const end = path[path.length - 1]!;
+    this.clickMarker.position.set(end.x, 0.025, end.z);
+    this.clickMarker.visible = true;
+    this.markerPulse = 0;
+    this.onPathChanged?.([pos, ...path]);
+    return true;
   }
 
   getNearestInteractable(): InteractableTarget | null {
@@ -156,6 +212,9 @@ export class MovementController {
         e.preventDefault();
         this.cancelPath();
         this.interactions.activateInteractable(target);
+      } else if (this.onSpaceFallback?.(pos, this.lastFacingVec)) {
+        e.preventDefault();
+        this.cancelPath();
       }
     }
   };
@@ -168,6 +227,14 @@ export class MovementController {
     if (!this.enabled) return;
     const target = this.raycastInteractable(e);
     this.setHovered(target);
+    if (target) {
+      this.onFloorHover?.(null);
+      return;
+    }
+    if (this.onFloorHover) {
+      const hit = this.raycastFloor(e);
+      this.onFloorHover(hit);
+    }
   };
 
   private readonly onPointerDown = (e: PointerEvent): void => {
@@ -211,16 +278,17 @@ export class MovementController {
     }
 
     // 2. Otherwise raycast against floor plane
-    this.updatePointerNdc(e);
-    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-    const hits = this.raycaster.intersectObject(this.floorMesh, false);
-    const hit = hits[0];
-    if (!hit) return;
+    const hitTile = this.raycastFloor(e);
+    if (!hitTile) return;
+
+    if (this.onFloorClick?.(hitTile, pos)) {
+      return;
+    }
 
     const path = Pathfinder.findPath(
       this.navGrid,
       pos,
-      { x: hit.point.x, z: hit.point.z },
+      { x: hitTile.x, z: hitTile.z },
       { agentRadius: this.agentRadius, smooth: true },
     );
     if (path.length === 0) return;
@@ -303,7 +371,9 @@ export class MovementController {
 
         if (this.waypoints.length === 0) {
           const toActivate = this.pendingInteractable;
+          const arrivalCb = this.pendingArrivalCallback;
           this.pendingInteractable = null;
+          this.pendingArrivalCallback = null;
           this.clickMarker.visible = false;
           this.sprite.setMoving(false);
           this.playIdleAnimation();
@@ -312,6 +382,8 @@ export class MovementController {
             if (Math.hypot(tPos.x - next.x, tPos.z - next.z) <= toActivate.interactionRadius + 0.35) {
               this.interactions.activateInteractable(toActivate);
             }
+          } else if (arrivalCb) {
+            arrivalCb();
           }
         }
         this.afterPositionUpdate(next.x, next.z);
@@ -385,6 +457,8 @@ export class MovementController {
       this.sprite.playAnimation('walk_back');
     } else if (this.sprite.hasAnimation('walk_front')) {
       this.sprite.playAnimation('walk_front');
+    } else if (this.sprite.hasAnimation('walk')) {
+      this.sprite.playAnimation('walk');
     }
   }
 
@@ -408,6 +482,20 @@ export class MovementController {
     this.hoveredInteractable = target;
     this.domElement.style.cursor = target ? 'pointer' : 'crosshair';
     this.onHoverChanged?.(target);
+  }
+
+  private raycastFloor(e: PointerEvent): { col: number; row: number; x: number; z: number } | null {
+    this.updatePointerNdc(e);
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    const hits = this.raycaster.intersectObject(this.floorMesh, false);
+    const hit = hits[0];
+    if (!hit) return null;
+    return {
+      col: Math.floor(hit.point.x),
+      row: Math.floor(hit.point.z),
+      x: hit.point.x,
+      z: hit.point.z,
+    };
   }
 
   private raycastInteractable(e: PointerEvent): InteractableTarget | null {

@@ -114,6 +114,46 @@ describe('validateGameManifest', () => {
     (badGroundOffset.sprites.hero as Record<string, unknown>).groundOffset = Number.NaN;
     expect(() => validateGameManifest(badGroundOffset)).toThrow(/groundOffset/);
 
+    // Optional pauseBgmId and simulation validation
+    const simManifest = createValidManifest() as Record<string, unknown>;
+    (simManifest.audio as Record<string, unknown>).bgm_pause = { kind: 'bgm', opus: '/p.opus' };
+    simManifest.pauseBgmId = 'bgm_pause';
+    simManifest.simulation = {
+      dayDurationSeconds: 120,
+      daysPerMonth: 7,
+      startingMoney: 100,
+      maxStamina: 100,
+      startingStamina: 100,
+      monthlyQuotaBase: 150,
+      monthlyQuotaGrowth: 100,
+      staminaCosts: { till: 6, plant: 3, water: 4, harvest: 4 },
+      startingInventory: { onion_seed: 6 },
+      crops: {
+        onion: {
+          id: 'onion',
+          nameKey: 'crop_onion',
+          seedItemId: 'onion_seed',
+          seedNameKey: 'seed_onion',
+          produceItemId: 'onion_produce',
+          seedCost: 10,
+          minSellPrice: 18,
+          baseSellPrice: 28,
+          maxSellPrice: 44,
+          growthDays: 2,
+          harvestYield: 1,
+        },
+      },
+    };
+    expect(validateGameManifest(simManifest).pauseBgmId).toBe('bgm_pause');
+
+    const badPauseBgm = createValidManifest() as Record<string, unknown>;
+    badPauseBgm.pauseBgmId = 'missing_bgm';
+    expect(() => validateGameManifest(badPauseBgm)).toThrow(/pauseBgmId/);
+
+    const badSimPrices = structuredClone(simManifest) as Record<string, unknown>;
+    ((badSimPrices.simulation as Record<string, unknown>).crops as Record<string, Record<string, unknown>>).onion!.minSellPrice = 50;
+    expect(() => validateGameManifest(badSimPrices)).toThrow(/minSellPrice <= baseSellPrice/);
+
     // Audio entries require valid kind and at least one format URL
     const validOgg = createValidManifest();
     (validOgg.audio as Record<string, unknown>).bgm_main = { kind: 'bgm', ogg: '/audio/main.ogg' };

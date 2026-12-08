@@ -1,5 +1,5 @@
 {
-  "outDir": "assets/models",
+  "outDir": "public/assets/models",
   "sources": {
     "quaternius": "asset-src/3d models/Farm Buildings by Quaternius/OBJ",
     "farm_kitchen": "asset-src/3d models/LowPolyFarmKitchenPack_v1.0/GLB",

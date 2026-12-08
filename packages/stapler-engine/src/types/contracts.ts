@@ -145,6 +145,7 @@ export interface TiledTriggerDef {
   targetSpawnId?: string;
   facing?: FacingDirection;
   scriptId?: string;
+  action?: string;
   label?: string;
   oneShot: boolean;
 }
@@ -175,6 +176,7 @@ export interface TiledPropDef {
   rotationY: number;
   castShadow: boolean;
   receiveShadow: boolean;
+  blocksMovement: boolean;
   collider?: Aabb2D;
 }
 
@@ -219,6 +221,8 @@ export interface ParsedTiledMap {
   floorGids: Uint32Array;
   /** Row-major collision flags (length = width * height); 1 = blocked. */
   collisionFlags: Uint8Array;
+  /** Optional row-major farmable plot flags (length = width * height); 1 = farmable. */
+  farmableTiles?: Uint8Array;
   walls: WallConfig;
   wallTextureId?: string;
   floorPrimaryColor?: string;
@@ -269,6 +273,109 @@ export interface LocaleBundle {
   lines: Record<string, string>;
 }
 
+export type FarmToolKind = 'smart' | 'hoe' | 'seed' | 'water' | 'harvest';
+
+export type CropStageKind = 'empty' | 'seed' | 'sprout' | 'growing' | 'mature';
+
+export interface CropDefinition {
+  id: string;
+  nameKey: string;
+  seedItemId: string;
+  seedNameKey: string;
+  produceItemId: string;
+  seedCost: number;
+  baseSellPrice: number;
+  minSellPrice: number;
+  maxSellPrice: number;
+  growthDays: number;
+  harvestYield: number;
+  stageSpriteId?: string;
+  stageColors?: [string, string, string, string];
+}
+
+export interface SimulationConfig {
+  dayDurationSeconds: number;
+  daysPerMonth: number;
+  startingMoney: number;
+  maxStamina: number;
+  startingStamina: number;
+  monthlyQuotaBase: number;
+  monthlyQuotaGrowth: number;
+  staminaCosts: {
+    till: number;
+    plant: number;
+    water: number;
+    harvest: number;
+  };
+  startingInventory: Record<string, number>;
+  crops: Record<string, CropDefinition>;
+  defaultCropId?: string;
+  rngSeed?: number;
+  mvpGoalSales?: number;
+}
+
+export interface FarmPlotState {
+  col: number;
+  row: number;
+  soil: 'untilled' | 'tilled';
+  watered: boolean;
+  cropId: string | null;
+  growthDays: number;
+}
+
+export interface MarketPriceEntry {
+  cropId: string;
+  price: number;
+  previousPrice: number;
+  delta: number;
+  trend: 'up' | 'down' | 'flat';
+}
+
+export interface DaySettlementItem {
+  cropId: string;
+  itemId: string;
+  quantity: number;
+  unitPrice: number;
+  subtotal: number;
+}
+
+export interface DaySettlementReport {
+  dayCompleted: number;
+  monthCompleted: number;
+  soldItems: DaySettlementItem[];
+  totalEarned: number;
+  cropsGrown: number;
+  totalSoldCount: number;
+  justReachedMvpGoal: boolean;
+  monthEnded: boolean;
+  quotaPaid: number;
+  quotaPassed: boolean;
+  nextMonth: number;
+  nextDay: number;
+  nextQuota: number;
+  moneyAfter: number;
+}
+
+export interface SimulationSnapshot {
+  day: number;
+  month: number;
+  dayElapsedSeconds: number;
+  money: number;
+  stamina: number;
+  monthEarnings: number;
+  currentQuota: number;
+  totalSoldCount: number;
+  firstSaleCompleted: boolean;
+  runStatus: 'playing' | 'auction_lost';
+  activeTool: FarmToolKind;
+  activeCropId: string;
+  inventory: Record<string, number>;
+  sellBox: Record<string, number>;
+  plots: FarmPlotState[];
+  marketRngState: number;
+  marketPrices: Record<string, MarketPriceEntry>;
+}
+
 export interface SaveSlotData {
   schemaVersion: 1;
   slotId: number | 'autosave';
@@ -282,6 +389,17 @@ export interface SaveSlotData {
   };
   flags: Record<string, FlagValue>;
   playtimeSeconds: number;
+  simulation?: SimulationSnapshot;
+}
+
+export interface FloorTilesetConfig {
+  url: string;
+  columns: number;
+  rows: number;
+  width: number;
+  height: number;
+  firstGid?: number;
+  pixelArt?: boolean;
 }
 
 export interface EnvironmentConfig {
@@ -290,7 +408,9 @@ export interface EnvironmentConfig {
   /** `'explore'` (default) loads a 3D Tiled room; `'vn'` runs a full-screen dialogue/CG scene with no 3D map. */
   kind?: EnvironmentKind;
   mapUrl?: string;
+  floorTileset?: FloorTilesetConfig;
   bgmId?: string;
+  pausesClock?: boolean;
   /** Required for `kind: 'vn'`; optional auto-playing cutscene script on entering an `'explore'` room. */
   entryScriptId?: string;
   /** Optional story flag name ensuring an `'explore'` room's `entryScriptId` only plays once. */
@@ -367,6 +487,20 @@ export interface UiThemeConfig {
   cgBackdropColor?: string;
   /** Crossfade duration in milliseconds for `@cg ... fade` transitions (default `360`). */
   cgTransitionMs?: number;
+  /** Declarative Pause Menu & HUD theme overrides for game-matched styling. */
+  pauseBackdrop?: string;
+  pausePanelBackground?: string;
+  pausePanelTextColor?: string;
+  pausePanelBorderColor?: string;
+  pausePanelBorderWidth?: string;
+  pausePanelRadius?: string;
+  pausePanelShadow?: string;
+  pauseCardBackground?: string;
+  pauseCardBorderColor?: string;
+  pauseMutedTextColor?: string;
+  pausePrimaryBackground?: string;
+  pausePrimaryTextColor?: string;
+  pauseSubtitleKey?: string;
 }
 
 export interface GameManifest {
@@ -381,9 +515,12 @@ export interface GameManifest {
   enableAutosave?: boolean;
   defaultInteractionRadius?: number;
   defaultMoveSpeed?: number;
+  pauseBgmId?: string;
   engineConfig?: Partial<EngineConfig>;
   /** Optional game-level visual theme & box customization for the HTML/CSS UI overlay. */
   uiTheme?: UiThemeConfig;
+  /** Optional farming / market / day-clock simulation configuration. */
+  simulation?: SimulationConfig;
   environments: Record<string, EnvironmentConfig>;
   sprites: Record<string, SpriteAnimationSpec>;
   /** Optional map of characterId -> poseName -> portrait image/SVG URL. */

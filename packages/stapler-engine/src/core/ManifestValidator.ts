@@ -25,6 +25,13 @@ function assertPositiveNumber(value: unknown, label: string): number {
   return value;
 }
 
+function assertNonNegativeNumber(value: unknown, label: string): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new ManifestValidationError(`GameManifest.${label} must be a finite number >= 0.`);
+  }
+  return value;
+}
+
 /**
  * Validates that a parsed JSON object conforms to the `GameManifest` contract
  * required by `@stapler/engine` and portable asset tooling.
@@ -151,6 +158,99 @@ export function validateGameManifest(raw: unknown): GameManifest {
       throw new ManifestValidationError(
         `GameManifest.audio.${audioKey} must specify at least one audio URL (opus, ogg, mp3, or wav).`,
       );
+    }
+  }
+
+  if (raw.pauseBgmId !== undefined) {
+    const pauseBgmId = assertNonEmptyString(raw.pauseBgmId, 'pauseBgmId');
+    if (!(pauseBgmId in raw.audio)) {
+      throw new ManifestValidationError(
+        `GameManifest.pauseBgmId "${pauseBgmId}" does not exist in audio.`,
+      );
+    }
+  }
+
+  if (raw.simulation !== undefined) {
+    if (!isRecord(raw.simulation)) {
+      throw new ManifestValidationError('GameManifest.simulation must be an object.');
+    }
+    const sim = raw.simulation;
+    assertPositiveNumber(sim.dayDurationSeconds, 'simulation.dayDurationSeconds');
+    assertPositiveNumber(sim.daysPerMonth, 'simulation.daysPerMonth');
+    assertNonNegativeNumber(sim.startingMoney, 'simulation.startingMoney');
+    assertPositiveNumber(sim.maxStamina, 'simulation.maxStamina');
+    assertNonNegativeNumber(sim.startingStamina, 'simulation.startingStamina');
+    assertPositiveNumber(sim.monthlyQuotaBase, 'simulation.monthlyQuotaBase');
+    assertNonNegativeNumber(sim.monthlyQuotaGrowth, 'simulation.monthlyQuotaGrowth');
+
+    if (!isRecord(sim.staminaCosts)) {
+      throw new ManifestValidationError('GameManifest.simulation.staminaCosts must be an object.');
+    }
+    assertNonNegativeNumber(sim.staminaCosts.till, 'simulation.staminaCosts.till');
+    assertNonNegativeNumber(sim.staminaCosts.plant, 'simulation.staminaCosts.plant');
+    assertNonNegativeNumber(sim.staminaCosts.water, 'simulation.staminaCosts.water');
+    assertNonNegativeNumber(sim.staminaCosts.harvest, 'simulation.staminaCosts.harvest');
+
+    if (!isRecord(sim.crops) || Object.keys(sim.crops).length === 0) {
+      throw new ManifestValidationError(
+        'GameManifest.simulation.crops must be a non-empty object.',
+      );
+    }
+    for (const [cropKey, cropVal] of Object.entries(sim.crops)) {
+      if (!isRecord(cropVal)) {
+        throw new ManifestValidationError(
+          `GameManifest.simulation.crops.${cropKey} must be an object.`,
+        );
+      }
+      const id = assertNonEmptyString(cropVal.id, `simulation.crops.${cropKey}.id`);
+      if (id !== cropKey) {
+        throw new ManifestValidationError(
+          `GameManifest.simulation.crops.${cropKey}.id ("${id}") must match its key "${cropKey}".`,
+        );
+      }
+      assertNonEmptyString(cropVal.nameKey, `simulation.crops.${cropKey}.nameKey`);
+      assertNonEmptyString(cropVal.seedItemId, `simulation.crops.${cropKey}.seedItemId`);
+      assertNonEmptyString(cropVal.seedNameKey, `simulation.crops.${cropKey}.seedNameKey`);
+      assertNonEmptyString(cropVal.produceItemId, `simulation.crops.${cropKey}.produceItemId`);
+      assertNonNegativeNumber(cropVal.seedCost, `simulation.crops.${cropKey}.seedCost`);
+      const minP = assertPositiveNumber(
+        cropVal.minSellPrice,
+        `simulation.crops.${cropKey}.minSellPrice`,
+      );
+      const baseP = assertPositiveNumber(
+        cropVal.baseSellPrice,
+        `simulation.crops.${cropKey}.baseSellPrice`,
+      );
+      const maxP = assertPositiveNumber(
+        cropVal.maxSellPrice,
+        `simulation.crops.${cropKey}.maxSellPrice`,
+      );
+      if (minP > baseP || baseP > maxP) {
+        throw new ManifestValidationError(
+          `GameManifest.simulation.crops.${cropKey} prices must satisfy minSellPrice <= baseSellPrice <= maxSellPrice.`,
+        );
+      }
+      const gDays = assertPositiveNumber(
+        cropVal.growthDays,
+        `simulation.crops.${cropKey}.growthDays`,
+      );
+      if (!Number.isInteger(gDays)) {
+        throw new ManifestValidationError(
+          `GameManifest.simulation.crops.${cropKey}.growthDays must be an integer >= 1.`,
+        );
+      }
+      assertPositiveNumber(cropVal.harvestYield, `simulation.crops.${cropKey}.harvestYield`);
+      if (cropVal.stageSpriteId !== undefined) {
+        const sid = assertNonEmptyString(
+          cropVal.stageSpriteId,
+          `simulation.crops.${cropKey}.stageSpriteId`,
+        );
+        if (!(sid in raw.sprites)) {
+          throw new ManifestValidationError(
+            `GameManifest.simulation.crops.${cropKey}.stageSpriteId "${sid}" does not exist in sprites.`,
+          );
+        }
+      }
     }
   }
 

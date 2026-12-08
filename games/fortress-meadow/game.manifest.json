@@ -1,0 +1,175 @@
+{
+  "gameId": "fortress_meadow",
+  "defaultLocale": "en",
+  "supportedLocales": ["en"],
+  "initialEnvironmentId": "farm_meadow",
+  "initialSpawnId": "spawn_farm",
+  "playerSpriteId": "swordsman",
+  "maxConcurrentSfx": 8,
+  "maxSaveSlots": 5,
+  "enableAutosave": true,
+  "defaultInteractionRadius": 1.6,
+  "defaultMoveSpeed": 4.8,
+  "pauseBgmId": "bgm_pause",
+  "engineConfig": {
+    "maxTiles": 4096,
+    "maxDimension": 64,
+    "maxLights": 8,
+    "maxShadowLights": 2,
+    "maxDpr": 2
+  },
+  "uiTheme": {
+    "fontFamily": "'Trebuchet MS', 'Segoe UI', system-ui, sans-serif",
+    "accentColor": "#d97b29",
+    "pauseBackdrop": "rgba(28, 20, 14, 0.72)",
+    "pausePanelBackground": "#f6ecd8",
+    "pausePanelTextColor": "#3b2818",
+    "pausePanelBorderColor": "#7a4e28",
+    "pausePanelBorderWidth": "3px",
+    "pausePanelRadius": "14px",
+    "pausePanelShadow": "0 20px 48px rgba(24, 15, 8, 0.55), inset 0 0 0 2px #d9c39b",
+    "pauseCardBackground": "#ead8b6",
+    "pauseCardBorderColor": "#b89563",
+    "pauseMutedTextColor": "#735538",
+    "pausePrimaryBackground": "#4d8a3f",
+    "pausePrimaryTextColor": "#fffdf7",
+    "pauseSubtitleKey": "pause_subtitle"
+  },
+  "simulation": {
+    "dayDurationSeconds": 120,
+    "daysPerMonth": 7,
+    "startingMoney": 120,
+    "maxStamina": 100,
+    "startingStamina": 100,
+    "monthlyQuotaBase": 150,
+    "monthlyQuotaGrowth": 100,
+    "staminaCosts": {
+      "till": 6,
+      "plant": 3,
+      "water": 4,
+      "harvest": 4
+    },
+    "startingInventory": {
+      "onion_seed": 6
+    },
+    "defaultCropId": "onion",
+    "rngSeed": 4021,
+    "mvpGoalSales": 1,
+    "crops": {
+      "onion": {
+        "id": "onion",
+        "nameKey": "crop_onion",
+        "seedItemId": "onion_seed",
+        "seedNameKey": "seed_onion",
+        "produceItemId": "onion_produce",
+        "seedCost": 10,
+        "minSellPrice": 18,
+        "baseSellPrice": 28,
+        "maxSellPrice": 44,
+        "growthDays": 2,
+        "harvestYield": 1,
+        "stageSpriteId": "onion_stages"
+      }
+    }
+  },
+  "environments": {
+    "farm_meadow": {
+      "id": "farm_meadow",
+      "titleKey": "env_farm_meadow",
+      "kind": "explore",
+      "mapUrl": "/assets/maps/farm_meadow.tmj",
+      "floorTileset": {
+        "url": "/assets/tiles/meadow_tiles.png",
+        "columns": 4,
+        "rows": 1,
+        "width": 64,
+        "height": 16,
+        "firstGid": 1,
+        "pixelArt": true
+      },
+      "bgmId": "bgm_farm",
+      "pausesClock": false,
+      "dynamicLighting": true,
+      "lights": [
+        {
+          "type": "hemisphere",
+          "color": "#e9f5ff",
+          "groundColor": "#637a43",
+          "intensity": 0.95,
+          "castShadow": false
+        },
+        {
+          "type": "directional",
+          "color": "#fff1d0",
+          "intensity": 2.0,
+          "position": [16, 20, 12],
+          "target": [10, 0, 9],
+          "castShadow": true
+        }
+      ],
+      "camera": {
+        "fov": 38,
+        "offset": [0, 10.5, 11.5],
+        "lookAtOffset": [0, 0.5, 0],
+        "followPlayer": true,
+        "followSmoothing": 8,
+        "bounds": {
+          "minX": 5.5,
+          "maxX": 16.5,
+          "minZ": 4.5,
+          "maxZ": 13.5
+        }
+      }
+    }
+  },
+  "sprites": {
+    "swordsman": {
+      "id": "swordsman",
+      "pngUrl": "/assets/sprites/swordsman.png",
+      "renderWidth": 1410,
+      "renderHeight": 238,
+      "worldHeight": 2.125,
+      "columns": 15,
+      "rows": 7,
+      "pixelArt": true,
+      "groundOffset": 0.125,
+      "animations": {
+        "idle": { "row": 0, "frames": 6, "fps": 8, "loop": true },
+        "walk": { "row": 1, "frames": 8, "fps": 10, "loop": true },
+        "attack_01": { "row": 2, "frames": 7, "fps": 12, "loop": false },
+        "attack_02": { "row": 3, "frames": 15, "fps": 14, "loop": false },
+        "attack_03": { "row": 4, "frames": 12, "fps": 14, "loop": false },
+        "hurt": { "row": 5, "frames": 5, "fps": 10, "loop": false },
+        "death": { "row": 6, "frames": 4, "fps": 8, "loop": false }
+      }
+    },
+    "onion_stages": {
+      "id": "onion_stages",
+      "pngUrl": "/assets/sprites/onion_stages.png",
+      "renderWidth": 64,
+      "renderHeight": 16,
+      "worldHeight": 1.0,
+      "columns": 4,
+      "rows": 1,
+      "pixelArt": true,
+      "groundOffset": 0
+    }
+  },
+  "locales": {
+    "en": "/assets/locales/en.json"
+  },
+  "audio": {
+    "bgm_farm": {
+      "kind": "bgm",
+      "opus": "/assets/audio/bgm_farm.opus"
+    },
+    "bgm_pause": {
+      "kind": "bgm",
+      "opus": "/assets/audio/bgm_pause.opus"
+    },
+    "bgm_raid": {
+      "kind": "bgm",
+      "opus": "/assets/audio/bgm_raid.opus"
+    }
+  }
+}

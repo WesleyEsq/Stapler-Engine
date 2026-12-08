@@ -180,6 +180,10 @@ export class AudioManager {
     return this.preferredFormat;
   }
 
+  getActiveBgmId(): string | null {
+    return this.activeBgmId;
+  }
+
   private readonly unlockHandler = (): void => {
     void this.unlock();
   };

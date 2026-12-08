@@ -124,6 +124,7 @@ export function parseTiledMap(
 
   const floorGids = new Uint32Array(total);
   const collisionFlags = new Uint8Array(total);
+  let farmableTiles: Uint8Array | undefined;
 
   const floorLayer = layers.find((l) => l.type === 'tilelayer' && l.name === 'floor');
   if (!floorLayer || !Array.isArray(floorLayer.data)) {
@@ -150,6 +151,16 @@ export function parseTiledMap(
     for (let i = 0; i < Math.min(total, collisionLayer.data.length); i += 1) {
       if ((collisionLayer.data[i] ?? 0) !== 0) {
         collisionFlags[i] = NAV_BLOCKED;
+      }
+    }
+  }
+
+  const farmableLayer = layers.find((l) => l.type === 'tilelayer' && l.name === 'farmable');
+  if (farmableLayer && Array.isArray(farmableLayer.data)) {
+    farmableTiles = new Uint8Array(total);
+    for (let i = 0; i < Math.min(total, farmableLayer.data.length); i += 1) {
+      if ((farmableLayer.data[i] ?? 0) !== 0) {
+        farmableTiles[i] = 1;
       }
     }
   }
@@ -306,6 +317,7 @@ export function parseTiledMap(
             targetSpawnId: asOptionalString(objProps.targetSpawnId),
             facing: objProps.facing ? asFacing(objProps.facing, 'front') : undefined,
             scriptId: asOptionalString(objProps.scriptId),
+            action: asOptionalString(objProps.action),
             label: asOptionalString(objProps.label) ?? obj.name,
             oneShot: asBoolean(objProps.oneShot, false),
           });
@@ -337,7 +349,10 @@ export function parseTiledMap(
         case 'prop_glb': {
           const modelUrl = asOptionalString(objProps.modelUrl);
           if (!modelUrl) break;
-          const hasRectCollider = ow > 0 && oh > 0 && asOptionalString(objProps.collider) !== 'none';
+          const blocksMovement =
+            asBoolean(objProps.blocksMovement, true) &&
+            asOptionalString(objProps.collider) !== 'none';
+          const hasRectCollider = blocksMovement && ow > 0 && oh > 0;
           props.push({
             id,
             name: obj.name || id,
@@ -348,6 +363,7 @@ export function parseTiledMap(
             rotationY: asNumber(objProps.rotationY, 0),
             castShadow: asBoolean(objProps.castShadow, true),
             receiveShadow: asBoolean(objProps.receiveShadow, true),
+            blocksMovement,
             collider: hasRectCollider
               ? { id: `prop:${id}`, minX: ox, maxX: ox + ow, minZ: oz, maxZ: oz + oh }
               : undefined,
@@ -438,6 +454,7 @@ export function parseTiledMap(
     tileHeight,
     floorGids,
     collisionFlags,
+    ...(farmableTiles ? { farmableTiles } : {}),
     walls,
     wallTextureId: asOptionalString(mapProps.wallTextureId),
     floorPrimaryColor: asOptionalString(mapProps.floorPrimaryColor),

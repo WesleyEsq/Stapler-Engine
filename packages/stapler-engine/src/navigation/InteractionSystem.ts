@@ -19,6 +19,7 @@ export interface InteractableTarget {
   targetSpawnId?: string;
   facing?: FacingDirection;
   scriptId?: string;
+  action?: string;
   onInteract?: (target: InteractableTarget) => void;
 }
 
@@ -32,6 +33,7 @@ export interface WalkOverZone {
   targetSpawnId?: string;
   facing?: FacingDirection;
   scriptId?: string;
+  action?: string;
   onEnter?: (zone: WalkOverZone) => void;
 }
 
@@ -43,6 +45,7 @@ export interface TriggerFiredEvent {
   targetSpawnId?: string;
   facing?: FacingDirection;
   scriptId?: string;
+  action?: string;
 }
 
 /**
@@ -146,6 +149,7 @@ export class InteractionSystem {
           targetSpawnId: zone.targetSpawnId,
           facing: zone.facing,
           scriptId: zone.scriptId,
+          action: zone.action,
         };
         zone.onEnter?.(zone);
         this.onTriggerFired?.(event);
@@ -223,6 +227,7 @@ export class InteractionSystem {
       targetSpawnId: target.targetSpawnId,
       facing: target.facing,
       scriptId: target.scriptId,
+      action: target.action,
     };
     target.onInteract?.(target);
     this.onTriggerFired?.(event);

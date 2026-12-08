@@ -1,4 +1,4 @@
-import type { EngineMode, FlagValue, UserSettings } from '../types/contracts';
+import type { DaySettlementReport, EngineMode, FlagValue, UserSettings } from '../types/contracts';
 import type { TriggerFiredEvent } from '../navigation/InteractionSystem';
 
 export interface EngineEvents {
@@ -10,6 +10,8 @@ export interface EngineEvents {
   'trigger:fired': TriggerFiredEvent;
   'settings:changed': UserSettings;
   'save:completed': { slotId: number | 'autosave' };
+  'sim:updated': { day: number; month: number; money: number; stamina: number };
+  'sim:day_settled': DaySettlementReport;
 }
 
 type Listener<T> = (payload: T) => void;

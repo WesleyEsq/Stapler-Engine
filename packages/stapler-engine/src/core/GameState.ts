@@ -1,4 +1,9 @@
-import type { FacingDirection, FlagValue, SaveSlotData } from '../types/contracts';
+import type {
+  FacingDirection,
+  FlagValue,
+  SaveSlotData,
+  SimulationSnapshot,
+} from '../types/contracts';
 import type { EventBus } from './EventBus';
 
 /**
@@ -15,6 +20,7 @@ export class GameState {
   playerZ = 0;
   playerFacing: FacingDirection = 'front';
   playtimeSeconds = 0;
+  simulationSnapshot: SimulationSnapshot | null = null;
 
   constructor(bus?: EventBus) {
     this.bus = bus;
@@ -76,6 +82,7 @@ export class GameState {
       },
       flags: this.getAllFlags(),
       playtimeSeconds: this.playtimeSeconds,
+      ...(this.simulationSnapshot ? { simulation: this.simulationSnapshot } : {}),
     };
   }
 
@@ -86,6 +93,7 @@ export class GameState {
     this.playerZ = data.player.z;
     this.playerFacing = data.player.facing;
     this.playtimeSeconds = data.playtimeSeconds;
+    this.simulationSnapshot = data.simulation ?? null;
     this.loadFlags(data.flags);
   }
 
@@ -97,5 +105,6 @@ export class GameState {
     this.playerZ = 0;
     this.playerFacing = 'front';
     this.playtimeSeconds = 0;
+    this.simulationSnapshot = null;
   }
 }
