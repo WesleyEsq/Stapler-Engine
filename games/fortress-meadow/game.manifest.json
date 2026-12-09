@@ -52,6 +52,7 @@
     "pressToStartKey": "title_press_start",
     "bgmId": "bgm_title",
     "credits": [
+      { "roleKey": "credit_everything_else", "name": "West 38" },
       { "categoryKey": "credit_cat_3d", "roleKey": "credit_lowpoly_farm_kitchen", "name": "reodesuxz" },
       { "categoryKey": "credit_cat_3d", "roleKey": "credit_farm_buildings", "name": "Quaternius" },
       { "categoryKey": "credit_cat_3d", "roleKey": "credit_northern_forest", "name": "Hendrik Creates" },

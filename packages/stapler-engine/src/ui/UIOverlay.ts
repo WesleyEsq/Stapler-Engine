@@ -1940,8 +1940,8 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-sim-stam-icon {
-  width: 24px;
-  height: 23px;
+  width: 32px;
+  height: 31px;
   object-fit: contain;
   flex-shrink: 0;
   image-rendering: pixelated;
@@ -1951,8 +1951,8 @@ function ensureDefaultStyles(): void {
 .stapler-sim-stamina-bar {
   position: relative;
   flex: 1;
-  min-width: 112px;
-  height: 22px;
+  min-width: 150px;
+  height: 30px;
   box-sizing: border-box;
   background: #4e5953;
   border: 2px solid #2b1a0e;
@@ -2176,9 +2176,9 @@ function ensureDefaultStyles(): void {
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  width: 174px;
-  min-width: 174px;
+  gap: 7px;
+  width: 232px;
+  min-width: 232px;
   padding: 0;
   background: transparent;
   border: none;
@@ -2895,7 +2895,7 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-ui-root[data-sprite-stamina-track='true'] .stapler-sim-stamina-bar {
-  height: 22px;
+  height: 30px;
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -2907,7 +2907,7 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-ui-root[data-sprite-health-track='true'] .stapler-sim-stamina-bar.is-health {
-  height: 22px;
+  height: 30px;
   background: transparent;
   border-style: solid;
   border-color: transparent;

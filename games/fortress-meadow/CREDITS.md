@@ -2,6 +2,10 @@
 
 Both raw source packs (`asset-src/`) and converted third-party outputs (`public/assets/audio/`, `public/assets/models/`, `public/assets/ui/`, `public/assets/fonts/`, `public/assets/tiles/meadow_tiles.png`, and third-party character sheets in `public/assets/sprites/`) are gitignored and **not** redistributed in this repository. Only original art, declarative game data, and local conversion recipes (`*.recipe.json`) are tracked in git. Any open-source license on this repository applies strictly to source code and original assets, not to third-party asset packs. Original author and license text files are preserved under [docs/credits/](./docs/credits/). Leaving them in this repo would count as redistribution.
 
+## Everything Else
+
++ **West 38** — Everything else.
+
 ## 3D Models
 
 + **reodesuxz** — Low Poly Farm Kitchen Pack v1.0 (farm props, fences, crates, tools, and crop models).
