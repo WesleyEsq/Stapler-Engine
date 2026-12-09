@@ -6,9 +6,12 @@ export type PauseMenuLayout = 'tabs' | 'hierarchical';
 
 export type SimHudLayout = 'classic' | 'top_icons' | 'bottom_hotbar';
 
+export type SimHudClockPlacement = 'top_left' | 'bottom_left_idle';
+
 export type TitleBackdropKind = 'scene' | 'image' | 'color';
 
 export interface TitleCreditEntry {
+  categoryKey?: string;
   roleKey: string;
   name: string;
 }
@@ -788,6 +791,12 @@ export interface UiThemeConfig {
   pixelArtUi?: boolean;
   pauseMenuLayout?: PauseMenuLayout;
   simHudLayout?: SimHudLayout;
+  /** Where the simulation clock/calendar sits (`'top_left'` default, or `'bottom_left_idle'` Animal Crossing style). */
+  simHudClockPlacement?: SimHudClockPlacement;
+  /** Seconds of player inactivity before `'bottom_left_idle'` clock fades in (default `1.5`). */
+  simHudIdleClockDelaySec?: number;
+  /** Whether numeric `100/100` readouts render beside Health & Stamina bars (default `true` in classic, `false` in bottom_hotbar). */
+  simHudShowBarValues?: boolean;
   /** When `false`, hides the top-right utility dock buttons (`Bag`, `Market`, `Pause`); keyboard shortcuts still work. */
   simHudUtilityDock?: boolean;
   pauseBackdrop?: string;

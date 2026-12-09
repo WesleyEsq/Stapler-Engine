@@ -252,21 +252,51 @@ export class TitleScreenView {
       this.renderSubHeader(panel, t('title_credits', 'Credits'), t);
       const body = document.createElement('div');
       body.className = 'stapler-pause-body';
-      const list = document.createElement('ul');
-      list.className = 'stapler-credits-list';
+      const groupsWrap = document.createElement('div');
+      groupsWrap.className = 'stapler-credits-groups';
+
+      const grouped = new Map<string, Array<{ name: string; role: string }>>();
       for (const entry of this.config.credits ?? []) {
-        const row = document.createElement('li');
-        row.className = 'stapler-credits-row';
-        const nameEl = document.createElement('div');
-        nameEl.className = 'stapler-credits-name';
-        nameEl.textContent = entry.name;
-        const workEl = document.createElement('div');
-        workEl.className = 'stapler-credits-role';
-        workEl.textContent = t(entry.roleKey, entry.roleKey);
-        row.append(nameEl, workEl);
-        list.appendChild(row);
+        const catKey = entry.categoryKey ?? '';
+        const list = grouped.get(catKey) ?? [];
+        list.push({
+          name: entry.name,
+          role: t(entry.roleKey, entry.roleKey),
+        });
+        grouped.set(catKey, list);
       }
-      body.appendChild(list);
+
+      for (const [catKey, entries] of grouped.entries()) {
+        const groupEl = document.createElement('section');
+        groupEl.className = 'stapler-credits-group';
+        if (catKey) {
+          const catTitle = document.createElement('h3');
+          catTitle.className = 'stapler-credits-category';
+          catTitle.textContent = t(catKey, catKey);
+          groupEl.appendChild(catTitle);
+        }
+        const listEl = document.createElement('ul');
+        listEl.className = 'stapler-credits-list';
+        for (const item of entries) {
+          const li = document.createElement('li');
+          li.className = 'stapler-credits-item';
+          const nameEl = document.createElement('span');
+          nameEl.className = 'stapler-credits-name';
+          nameEl.textContent = item.name;
+          const sepEl = document.createElement('span');
+          sepEl.className = 'stapler-credits-sep';
+          sepEl.textContent = ' — ';
+          const roleEl = document.createElement('span');
+          roleEl.className = 'stapler-credits-role';
+          roleEl.textContent = item.role;
+          li.append(nameEl, sepEl, roleEl);
+          listEl.appendChild(li);
+        }
+        groupEl.appendChild(listEl);
+        groupsWrap.appendChild(groupEl);
+      }
+
+      body.appendChild(groupsWrap);
       panel.appendChild(body);
     }
   }

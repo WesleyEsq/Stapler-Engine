@@ -47,6 +47,8 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     expect(FORTRESS_MANIFEST.uiTheme?.pixelArtUi).toBe(true);
     expect(FORTRESS_MANIFEST.uiTheme?.pauseMenuLayout).toBe('hierarchical');
     expect(FORTRESS_MANIFEST.uiTheme?.simHudLayout).toBe('bottom_hotbar');
+    expect(FORTRESS_MANIFEST.uiTheme?.simHudClockPlacement).toBe('bottom_left_idle');
+    expect(FORTRESS_MANIFEST.uiTheme?.simHudShowBarValues).toBe(false);
     expect(FORTRESS_MANIFEST.titleScreen?.backdrop).toBe('scene');
     expect(FORTRESS_MANIFEST.titleScreen?.sceneEnvironmentId).toBe('farm_meadow');
     expect(FORTRESS_MANIFEST.titleScreen?.bgmId).toBe('bgm_title');
@@ -226,6 +228,9 @@ describe('Fortress Meadow content integrity & portability gate', () => {
         expect(enLocale.ui?.[FORTRESS_MANIFEST.titleScreen.subtitleKey]).toBeDefined();
       }
       for (const credit of FORTRESS_MANIFEST.titleScreen.credits ?? []) {
+        if (credit.categoryKey) {
+          expect(enLocale.ui?.[credit.categoryKey], `Missing credit category key ${credit.categoryKey}`).toBeDefined();
+        }
         expect(enLocale.ui?.[credit.roleKey], `Missing credit key ${credit.roleKey}`).toBeDefined();
       }
     }

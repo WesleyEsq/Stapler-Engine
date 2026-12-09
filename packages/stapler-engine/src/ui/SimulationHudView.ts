@@ -1,4 +1,5 @@
 import type { I18nStore } from '../dialogue/I18nStore';
+import { HudIdleTracker } from './HudIdleTracker';
 import type {
   CropDefinition,
   DaySettlementReport,
@@ -6,12 +7,13 @@ import type {
   InventorySlot,
   ItemDefinition,
   MarketPriceEntry,
+  SimHudClockPlacement,
   SimHudLayout,
   UiHudIconsConfig,
   UiSpritesConfig,
 } from '../types/contracts';
 
-export type SimModalKind = 'inventory' | 'market' | 'sell_box' | 'settlement' | null;
+export type SimModalKind = 'inventory' | 'market' | 'sell_box' | 'settlement' | 'calendar' | null;
 
 export interface SimulationHudSnapshot {
   month: number;
@@ -70,6 +72,9 @@ export interface SimulationHudViewOptions {
   parent: HTMLElement;
   i18n: I18nStore;
   layout?: SimHudLayout;
+  clockPlacement?: SimHudClockPlacement;
+  idleClockDelaySec?: number;
+  showBarValues?: boolean;
   showUtilityDock?: boolean;
   sprites?: UiSpritesConfig;
   callbacks: SimulationHudCallbacks;
@@ -172,66 +177,45 @@ const PIXEL_ICONS: Record<string, string> = {
     '</svg>',
 };
 
-function renderDaylightClockSvg(dayProgress: number): string {
-  const clamped = Math.max(0, Math.min(1, dayProgress));
-  // Smooth solar arc across a 36x24 pixel diorama window
-  const angle = Math.PI * (0.92 - clamped * 0.84);
-  const cx = Math.round(18 + Math.cos(angle) * 12);
-  const cy = Math.round(17 - Math.sin(angle) * 11);
-  const isDusk = clamped >= 0.72;
-  const isAfternoon = clamped >= 0.42 && !isDusk;
-
-  const skyTop = isDusk ? '#584272' : isAfternoon ? '#4f9bd4' : '#64b8e6';
-  const skyMid = isDusk ? '#b86266' : isAfternoon ? '#7dc1ec' : '#94d7f5';
-  const skyLow = isDusk ? '#eba05b' : isAfternoon ? '#c2e6f7' : '#d2f0fa';
-  const cloudMain = isDusk ? '#f5bfa0' : '#fffdf7';
-  const cloudShade = isDusk ? '#d68b7a' : '#d6ecf7';
-  const hillBack = isDusk ? '#3c5e3a' : isAfternoon ? '#5e9c44' : '#68a84b';
-  const hillFront = isDusk ? '#2c472c' : isAfternoon ? '#488234' : '#4f8c38';
-  const grassEdge = isDusk ? '#4a7043' : '#80c454';
-  const orbGlow = isDusk ? '#ffc278' : '#fff7a8';
-  const orbBody = isDusk ? '#ff9345' : '#ffd845';
-  const orbCore = isDusk ? '#ffe399' : '#fffbe0';
-
-  const stars = isDusk
-    ? '<rect x="5" y="3" width="1" height="1" fill="#fff6cc"/>' +
-      '<rect x="11" y="5" width="1" height="1" fill="#ffe9a6"/>' +
-      '<rect x="29" y="4" width="1" height="1" fill="#fff6cc"/>'
-    : '';
-
+function renderClockPhaseIconSvg(phase: 'morning' | 'afternoon' | 'dusk'): string {
+  if (phase === 'dusk') {
+    return (
+      '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
+      '<rect x="5" y="1" width="6" height="1" fill="#7a4c2d"/>' +
+      '<rect x="3" y="2" width="2" height="2" fill="#7a4c2d"/>' +
+      '<rect x="1" y="4" width="2" height="6" fill="#7a4c2d"/>' +
+      '<rect x="2" y="10" width="2" height="2" fill="#7a4c2d"/>' +
+      '<rect x="4" y="12" width="7" height="2" fill="#7a4c2d"/>' +
+      '<rect x="5" y="2" width="5" height="2" fill="#e67700"/>' +
+      '<rect x="3" y="4" width="4" height="2" fill="#ffd43b"/>' +
+      '<rect x="2" y="6" width="3" height="4" fill="#ffd43b"/>' +
+      '<rect x="3" y="10" width="4" height="2" fill="#ffd43b"/>' +
+      '<rect x="5" y="12" width="6" height="1" fill="#e67700"/>' +
+      '<rect x="9" y="10" width="3" height="2" fill="#ffd43b"/>' +
+      '<rect x="11" y="4" width="2" height="2" fill="#7a4c2d"/>' +
+      '<rect x="11" y="4" width="1" height="1" fill="#fff3b0"/>' +
+      '</svg>'
+    );
+  }
+  const core = phase === 'morning' ? '#ffe066' : '#ffd43b';
+  const rim = phase === 'morning' ? '#e87917' : '#d97706';
+  const outline = '#8c5830';
   return (
-    `<svg viewBox="0 0 36 24" shape-rendering="crispEdges" class="stapler-sim-dial-svg" aria-hidden="true">` +
-    // Layered atmospheric sky bands
-    `<rect x="0" y="0" width="36" height="8" fill="${skyTop}"/>` +
-    `<rect x="0" y="8" width="36" height="6" fill="${skyMid}"/>` +
-    `<rect x="0" y="14" width="36" height="5" fill="${skyLow}"/>` +
-    stars +
-    // Soft drifting pixel clouds
-    `<rect x="4" y="5" width="6" height="2" fill="${cloudMain}"/>` +
-    `<rect x="5" y="4" width="4" height="1" fill="${cloudMain}"/>` +
-    `<rect x="4" y="7" width="6" height="1" fill="${cloudShade}"/>` +
-    `<rect x="24" y="7" width="7" height="2" fill="${cloudMain}"/>` +
-    `<rect x="26" y="6" width="4" height="1" fill="${cloudMain}"/>` +
-    `<rect x="25" y="9" width="6" height="1" fill="${cloudShade}"/>` +
-    // Radiant sun / dusk orb
-    `<rect x="${cx - 2}" y="${cy - 3}" width="4" height="6" fill="${orbGlow}"/>` +
-    `<rect x="${cx - 3}" y="${cy - 2}" width="6" height="4" fill="${orbGlow}"/>` +
-    `<rect x="${cx - 2}" y="${cy - 2}" width="4" height="4" fill="${orbBody}"/>` +
-    `<rect x="${cx - 1}" y="${cy - 1}" width="2" height="2" fill="${orbCore}"/>` +
-    // Rolling meadow hills & horizon detail
-    `<rect x="0" y="18" width="36" height="6" fill="${hillBack}"/>` +
-    `<rect x="3" y="17" width="11" height="2" fill="${hillBack}"/>` +
-    `<rect x="22" y="17" width="12" height="2" fill="${hillBack}"/>` +
-    `<rect x="0" y="20" width="36" height="4" fill="${hillFront}"/>` +
-    `<rect x="10" y="19" width="16" height="2" fill="${hillFront}"/>` +
-    `<rect x="12" y="19" width="12" height="1" fill="${grassEdge}"/>` +
-    `<rect x="0" y="20" width="8" height="1" fill="${grassEdge}"/>` +
-    `<rect x="28" y="20" width="8" height="1" fill="${grassEdge}"/>` +
-    // Tiny pasture fence silhouettes on left hill
-    `<rect x="5" y="17" width="1" height="3" fill="#7a4c2d"/>` +
-    `<rect x="9" y="17" width="1" height="3" fill="#7a4c2d"/>` +
-    `<rect x="4" y="18" width="7" height="1" fill="#9c6844"/>` +
-    `</svg>`
+    '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">' +
+    `<rect x="7" y="1" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="7" y="13" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="1" y="7" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="13" y="7" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="3" y="3" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="11" y="3" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="3" y="11" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="11" y="11" width="2" height="2" fill="${outline}"/>` +
+    `<rect x="5" y="4" width="6" height="8" fill="${outline}"/>` +
+    `<rect x="4" y="5" width="8" height="6" fill="${outline}"/>` +
+    `<rect x="5" y="5" width="6" height="6" fill="${rim}"/>` +
+    `<rect x="6" y="6" width="4" height="4" fill="${core}"/>` +
+    '<rect x="6" y="6" width="2" height="2" fill="#fff9db"/>' +
+    '</svg>'
   );
 }
 
@@ -246,14 +230,19 @@ export class SimulationHudView {
 
   private readonly i18n: I18nStore;
   private readonly layout: SimHudLayout;
+  private readonly clockPlacement: SimHudClockPlacement;
+  private readonly showBarValues: boolean;
   private readonly showUtilityDock: boolean;
   private readonly sprites?: UiSpritesConfig;
   private readonly callbacks: SimulationHudCallbacks;
+  private readonly idleTracker: HudIdleTracker;
 
   private readonly topLeftEl: HTMLDivElement;
+  private readonly bottomLeftEl: HTMLDivElement;
   private readonly statusCardEl: HTMLDivElement;
   private readonly topRightEl: HTMLDivElement;
   private readonly vitalsCardEl: HTMLDivElement;
+  private readonly leftSidebarEl: HTMLDivElement;
   private readonly hotbarWrapEl: HTMLDivElement;
   private readonly activeItemTagEl: HTMLDivElement;
   private readonly hotbarEl: HTMLDivElement;
@@ -280,17 +269,25 @@ export class SimulationHudView {
   constructor(options: SimulationHudViewOptions) {
     this.i18n = options.i18n;
     this.layout = options.layout ?? 'classic';
+    this.clockPlacement = options.clockPlacement ?? 'top_left';
+    this.showBarValues = options.showBarValues ?? this.layout !== 'bottom_hotbar';
     this.showUtilityDock = options.showUtilityDock !== false;
     this.sprites = options.sprites;
     this.callbacks = options.callbacks;
+    this.idleTracker = new HudIdleTracker(options.idleClockDelaySec ?? 1.5);
 
     this.element = document.createElement('div');
-    this.element.className = `stapler-sim-hud is-layout-${this.layout}`;
+    this.element.className = `stapler-sim-hud is-layout-${this.layout} is-clock-${this.clockPlacement}`;
     this.element.dataset.layout = this.layout;
+    this.element.dataset.clockPlacement = this.clockPlacement;
     options.parent.appendChild(this.element);
 
     this.topLeftEl = document.createElement('div');
     this.topLeftEl.className = 'stapler-sim-top-left';
+
+    this.bottomLeftEl = document.createElement('div');
+    this.bottomLeftEl.className = 'stapler-sim-bottom-left';
+    this.bottomLeftEl.dataset.testid = 'sim-idle-clock';
 
     this.statusCardEl = document.createElement('div');
     this.statusCardEl.className = 'stapler-sim-status';
@@ -303,7 +300,22 @@ export class SimulationHudView {
     this.vitalsCardEl.className = 'stapler-sim-vitals';
     this.vitalsCardEl.dataset.testid = 'sim-vitals';
     this.vitalsCardEl.hidden = this.layout === 'classic';
-    this.topLeftEl.append(this.statusCardEl, this.vitalsCardEl);
+    if (this.clockPlacement === 'bottom_left_idle') {
+      this.topLeftEl.append(this.vitalsCardEl);
+      this.bottomLeftEl.append(this.statusCardEl);
+      this.bottomLeftEl.setAttribute('aria-hidden', 'true');
+    } else {
+      this.topLeftEl.append(this.statusCardEl, this.vitalsCardEl);
+      this.bottomLeftEl.hidden = true;
+    }
+
+    this.leftSidebarEl = document.createElement('div');
+    this.leftSidebarEl.className = 'stapler-sim-left-sidebar';
+    this.leftSidebarEl.dataset.testid = 'sim-left-sidebar';
+    this.leftSidebarEl.hidden =
+      this.layout === 'classic' ||
+      this.layout === 'bottom_hotbar' ||
+      this.clockPlacement === 'bottom_left_idle';
 
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'stapler-sim-toast';
@@ -360,9 +372,13 @@ export class SimulationHudView {
     this.utilityBarEl.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.vitalsCardEl.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.statusCardEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.bottomLeftEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.leftSidebarEl.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     this.element.append(
       this.topLeftEl,
+      this.bottomLeftEl,
+      this.leftSidebarEl,
       this.topRightEl,
       this.floatingLayerEl,
       this.toastEl,
@@ -374,8 +390,34 @@ export class SimulationHudView {
   setVisible(visible: boolean): void {
     this.element.hidden = !visible;
     if (!visible) {
+      this.idleTracker.notifyActivity();
+      this.syncIdleClockVisibility();
       this.closeModals();
     }
+  }
+
+  /** Resets the Animal Crossing-style idle clock timer on player movement/actions. */
+  notifyPlayerActivity(): void {
+    if (this.clockPlacement !== 'bottom_left_idle') return;
+    if (this.idleTracker.notifyActivity()) {
+      this.syncIdleClockVisibility();
+    }
+  }
+
+  /** Advances the idle timer so the bottom-left clock glides in after inactivity. */
+  tickIdle(dt: number): void {
+    if (this.clockPlacement !== 'bottom_left_idle') return;
+    if (this.activeModal !== null) return;
+    if (this.idleTracker.update(dt)) {
+      this.syncIdleClockVisibility();
+    }
+  }
+
+  private syncIdleClockVisibility(): void {
+    if (this.clockPlacement !== 'bottom_left_idle') return;
+    const show = this.idleTracker.isIdleVisible() && this.activeModal === null;
+    this.bottomLeftEl.classList.toggle('is-idle-visible', show);
+    this.bottomLeftEl.setAttribute('aria-hidden', show ? 'false' : 'true');
   }
 
   getActiveModal(): SimModalKind {
@@ -416,6 +458,16 @@ export class SimulationHudView {
       this.callbacks.onCancelHeldItem?.();
     }
     this.activeModal = 'sell_box';
+    this.lastModalKey = '';
+    this.syncModalVisibility();
+    this.renderModal();
+  }
+
+  openCalendarModal(): void {
+    if (this.activeModal === 'inventory') {
+      this.callbacks.onCancelHeldItem?.();
+    }
+    this.activeModal = this.activeModal === 'calendar' ? null : 'calendar';
     this.lastModalKey = '';
     this.syncModalVisibility();
     this.renderModal();
@@ -569,6 +621,7 @@ export class SimulationHudView {
 
   private syncModalVisibility(): void {
     this.modalBackdropEl.hidden = this.activeModal === null;
+    this.syncIdleClockVisibility();
     this.callbacks.onModalChanged?.(this.activeModal);
   }
 
@@ -664,82 +717,210 @@ export class SimulationHudView {
     this.statusCardEl.append(topRow, clockBar, econRow, stamLabel, stamBar, bagRow);
   }
 
+  private splitDayClockTime(dayProgress: number): { hm: string; period: 'AM' | 'PM' } {
+    const clamped = Math.max(0, Math.min(1, dayProgress));
+    // Maps full daylight arc across 6:00 AM -> 10:00 PM in 10-minute increments
+    const stepMins = Math.floor((clamped * 16 * 60) / 10) * 10;
+    const totalMins = 6 * 60 + Math.min(16 * 60, stepMins);
+    const h24 = Math.floor(totalMins / 60);
+    const mins = totalMins % 60;
+    const period: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return { hm: `${h12}:${String(mins).padStart(2, '0')}`, period };
+  }
+
+  private formatDayClockTime(dayProgress: number): string {
+    const { hm, period } = this.splitDayClockTime(dayProgress);
+    return `${hm} ${period}`;
+  }
+
   private renderCompactClockStatus(snap: SimulationHudSnapshot): void {
     this.renderVitalsCard(snap);
 
-    const progressPct = Math.round(snap.dayProgress * 100);
+    const { hm, period } = this.splitDayClockTime(snap.dayProgress);
+    const timeText = `${hm} ${period}`;
     const zoneActive = Boolean(snap.zoneMode) || snap.activeTool === 'zone';
-    const statusKey = `${snap.month}|${snap.day}|${progressPct}|${snap.clockPaused}|${snap.money}|${snap.quotaEnabled}|${snap.currentQuota}|${snap.zoningEnabled}|${zoneActive}`;
+    const calOpen = this.activeModal === 'calendar';
+    const isDusk = snap.dayProgress >= 0.72;
+    const isAfternoon = snap.dayProgress >= 0.42 && !isDusk;
+    const phaseKind: 'morning' | 'afternoon' | 'dusk' = isDusk
+      ? 'dusk'
+      : isAfternoon
+        ? 'afternoon'
+        : 'morning';
+    const phaseLabel = isDusk
+      ? this.t('clock_dusk', 'Dusk')
+      : isAfternoon
+        ? this.t('clock_afternoon', 'Afternoon')
+        : this.t('clock_morning', 'Morning');
+
+    const statusKey = `${this.clockPlacement}|${snap.month}|${snap.day}|${timeText}|${phaseKind}|${snap.clockPaused}|${snap.zoningEnabled}|${zoneActive}|${calOpen}`;
     if (statusKey === this.lastStatusKey) {
       return;
     }
     this.lastStatusKey = statusKey;
 
-    const isDusk = snap.dayProgress >= 0.72;
-    const isAfternoon = snap.dayProgress >= 0.42 && !isDusk;
-    const phaseKind = snap.clockPaused
-      ? 'paused'
-      : isDusk
-        ? 'dusk'
-        : isAfternoon
-          ? 'afternoon'
-          : 'morning';
-    const phaseLabel = snap.clockPaused
-      ? this.t('hud_paused_clock', 'Paused')
-      : isDusk
-        ? this.t('clock_dusk', 'Dusk')
-        : isAfternoon
-          ? this.t('clock_afternoon', 'Afternoon')
-          : this.t('clock_morning', 'Morning');
-
     this.statusCardEl.innerHTML = '';
     this.statusCardEl.classList.add('is-layered');
 
-    // Primary Sprout-styled top-left plaque: Dedicated bigger Daylight Clock + Calendar/Phase
+    const clockBtn = document.createElement('button');
+    clockBtn.type = 'button';
+    clockBtn.className = `stapler-sim-clock-btn ${calOpen ? 'is-active' : ''} ${snap.clockPaused ? 'is-paused' : ''}`.trim();
+    clockBtn.dataset.testid = 'sim-calendar-btn';
+    clockBtn.title = this.t('calendar_open_hint', 'Open Calendar');
+    clockBtn.setAttribute('aria-label', this.t('calendar_open_hint', 'Open Calendar'));
+    clockBtn.onclick = () => this.openCalendarModal();
+
     const mainPlaque = document.createElement('div');
-    mainPlaque.className = 'stapler-sim-status-main';
+    if (this.clockPlacement === 'bottom_left_idle') {
+      mainPlaque.className = `stapler-sim-status-main is-ac-clock is-${phaseKind}`;
 
-    const clockWrap = document.createElement('div');
-    clockWrap.className = 'stapler-sim-clock-card';
+      const topRow = document.createElement('div');
+      topRow.className = 'stapler-sim-ac-time-row';
 
-    const dialBox = document.createElement('div');
-    dialBox.className = 'stapler-sim-dial-box';
-    dialBox.dataset.testid = 'sim-clock';
-    dialBox.title = phaseLabel;
-    dialBox.innerHTML = renderDaylightClockSvg(snap.dayProgress);
+      const phaseIcon = document.createElement('span');
+      phaseIcon.className = 'stapler-sim-ac-icon';
+      phaseIcon.innerHTML = renderClockPhaseIconSvg(phaseKind);
 
-    const metaCol = document.createElement('div');
-    metaCol.className = 'stapler-sim-clock-meta';
+      const timeDisplay = document.createElement('div');
+      timeDisplay.className = 'stapler-sim-ac-time';
+      timeDisplay.dataset.testid = 'sim-clock';
 
-    const calBadge = document.createElement('span');
-    calBadge.className = 'stapler-sim-badge';
-    calBadge.dataset.testid = 'sim-calendar';
-    calBadge.textContent = `${this.t('hud_month', 'M')}${snap.month} · ${this.t('hud_day', 'Day')} ${snap.day}`;
+      const hmEl = document.createElement('span');
+      hmEl.className = 'stapler-sim-ac-hm';
+      hmEl.textContent = hm;
 
-    const phaseBadge = document.createElement('span');
-    phaseBadge.className = `stapler-sim-phase is-${phaseKind}`;
-    phaseBadge.textContent = phaseLabel;
+      const periodEl = document.createElement('span');
+      periodEl.className = 'stapler-sim-ac-period';
+      periodEl.textContent = period;
 
-    metaCol.append(calBadge, phaseBadge);
-    clockWrap.append(dialBox, metaCol);
-    mainPlaque.appendChild(clockWrap);
+      timeDisplay.append(hmEl, periodEl);
+      topRow.append(phaseIcon, timeDisplay);
 
-    const makeHangPegs = (): HTMLDivElement => {
-      const pegs = document.createElement('div');
-      pegs.className = 'stapler-sim-hang-pegs';
-      pegs.setAttribute('aria-hidden', 'true');
-      const pegLeft = document.createElement('span');
-      pegLeft.className = 'stapler-sim-hang-peg';
-      const pegRight = document.createElement('span');
-      pegRight.className = 'stapler-sim-hang-peg';
-      pegs.append(pegLeft, pegRight);
-      return pegs;
+      const divider = document.createElement('div');
+      divider.className = 'stapler-sim-ac-divider';
+
+      const bottomRow = document.createElement('div');
+      bottomRow.className = 'stapler-sim-ac-date-row';
+
+      const dateEl = document.createElement('span');
+      dateEl.className = 'stapler-sim-ac-date';
+      dateEl.dataset.testid = 'sim-calendar';
+      dateEl.textContent = `${this.t('hud_month_short', 'M')}${snap.month} · ${this.t('hud_day_short', 'D')}${snap.day}`;
+
+      const phaseEl = document.createElement('span');
+      phaseEl.className = `stapler-sim-ac-phase is-${phaseKind}`;
+      phaseEl.textContent = phaseLabel;
+
+      bottomRow.append(dateEl, phaseEl);
+      clockBtn.append(topRow, divider, bottomRow);
+    } else {
+      // Dedicated Big Clock plaque (clickable -> Calendar modal)
+      mainPlaque.className = 'stapler-sim-status-main is-big-clock';
+
+      const timeDisplay = document.createElement('div');
+      timeDisplay.className = 'stapler-sim-big-time';
+      timeDisplay.dataset.testid = 'sim-clock';
+
+      const hmEl = document.createElement('span');
+      hmEl.className = 'stapler-sim-big-hm';
+      hmEl.textContent = hm;
+
+      const periodEl = document.createElement('span');
+      periodEl.className = 'stapler-sim-big-period';
+      periodEl.textContent = period;
+
+      timeDisplay.append(hmEl, periodEl);
+
+      const dateEl = document.createElement('span');
+      dateEl.className = 'stapler-sim-big-date';
+      dateEl.dataset.testid = 'sim-calendar';
+      dateEl.textContent = `${this.t('hud_month_short', 'M')}${snap.month} · ${this.t('hud_day_short', 'D')}${snap.day}`;
+
+      clockBtn.append(timeDisplay, dateEl);
+    }
+
+    mainPlaque.appendChild(clockBtn);
+    this.statusCardEl.appendChild(mainPlaque);
+
+    this.renderLeftSidebar(snap, zoneActive);
+  }
+
+  private buildZoneToggleButton(zoneActive: boolean, variant: 'sidebar' | 'hotbar'): HTMLButtonElement {
+    const zoneBtn = document.createElement('button');
+    zoneBtn.type = 'button';
+    zoneBtn.dataset.testid = 'tool-zone';
+    const baseCls =
+      variant === 'hotbar'
+        ? 'stapler-sim-icon-btn stapler-sim-zone-slot-btn'
+        : 'stapler-sim-sidebar-btn';
+    zoneBtn.className = `${baseCls} ${zoneActive ? 'is-active' : ''}`.trim();
+    zoneBtn.title = `${this.t('tool_zone', 'Zone')} [Z]`;
+    zoneBtn.setAttribute('aria-label', `${this.t('tool_zone', 'Zone')} [Z]`);
+
+    const keyTag = document.createElement('span');
+    keyTag.className =
+      variant === 'hotbar' ? 'stapler-sim-icon-key' : 'stapler-sim-sidebar-key';
+    keyTag.textContent = 'Z';
+
+    const iconWrap = document.createElement('span');
+    iconWrap.className =
+      variant === 'hotbar' ? 'stapler-sim-icon-art' : 'stapler-sim-sidebar-icon';
+    const customZoneUrl = this.sprites?.hudIcons?.zone;
+    if (customZoneUrl) {
+      const img = document.createElement('img');
+      img.className =
+        variant === 'hotbar'
+          ? `stapler-sim-icon-img ${this.sprites?.hudIconsPixelArt !== false ? 'is-pixel-art' : ''}`
+          : this.sprites?.hudIconsPixelArt !== false
+            ? 'is-pixel-art'
+            : '';
+      img.src = customZoneUrl;
+      img.alt = '';
+      img.draggable = false;
+      iconWrap.appendChild(img);
+    } else {
+      iconWrap.innerHTML = PIXEL_ICONS.zone ?? '';
+    }
+
+    zoneBtn.append(keyTag, iconWrap);
+    zoneBtn.onclick = () => {
+      if (this.callbacks.onToggleZoneMode) {
+        this.callbacks.onToggleZoneMode();
+      } else {
+        this.callbacks.onSelectTool(zoneActive ? 'hoe' : 'zone');
+      }
     };
+    return zoneBtn;
+  }
 
-    // Wooden peg connectors + hanging coin tray below the main plaque
-    const hangWrap = document.createElement('div');
-    hangWrap.className = 'stapler-sim-hang-wrap';
-    const pegs = makeHangPegs();
+  private renderLeftSidebar(snap: SimulationHudSnapshot, zoneActive: boolean): void {
+    this.leftSidebarEl.innerHTML = '';
+    const dockZoneInHotbar =
+      this.layout === 'bottom_hotbar' || this.clockPlacement === 'bottom_left_idle';
+    if (!snap.zoningEnabled || dockZoneInHotbar) {
+      this.leftSidebarEl.hidden = true;
+      return;
+    }
+    this.leftSidebarEl.hidden = false;
+    this.leftSidebarEl.appendChild(this.buildZoneToggleButton(zoneActive, 'sidebar'));
+  }
+
+  private renderVitalsCard(snap: SimulationHudSnapshot): void {
+    const hp = snap.health ?? 100;
+    const maxHp = snap.maxHealth ?? 100;
+    const vitalsKey = `${hp}|${maxHp}|${snap.stamina}|${snap.maxStamina}|${snap.money}|${snap.quotaEnabled}|${snap.currentQuota}|${snap.day}|${snap.daysPerMonth}`;
+    if (vitalsKey === this.lastVitalsKey) {
+      return;
+    }
+    this.lastVitalsKey = vitalsKey;
+
+    this.vitalsCardEl.hidden = false;
+    this.vitalsCardEl.innerHTML = '';
+
+    // Row 3: Gold counter inside a crisp Sprout parchment panel beneath Stamina
+    const goldRow = document.createElement('div');
+    goldRow.className = 'stapler-sim-gold-row';
 
     const goldTray = document.createElement('div');
     goldTray.className = 'stapler-sim-gold-tray';
@@ -767,67 +948,7 @@ export class SimulationHudView {
       quotaEl.textContent = `· ${this.t('hud_quota', 'Quota')}: ${snap.currentQuota}g (${daysLeft}d)`;
       goldTray.appendChild(quotaEl);
     }
-
-    hangWrap.append(pegs, goldTray);
-
-    const hangRow = document.createElement('div');
-    hangRow.className = 'stapler-sim-hang-row';
-    hangRow.appendChild(hangWrap);
-
-    if (snap.zoningEnabled) {
-      const zoneBtn = document.createElement('button');
-      zoneBtn.type = 'button';
-      zoneBtn.dataset.testid = 'tool-zone';
-      zoneBtn.className = `stapler-sim-zone-toggle ${zoneActive ? 'is-active' : ''}`.trim();
-      zoneBtn.title = `${this.t('tool_zone', 'Zone')} [Z]`;
-
-      const iconWrap = document.createElement('span');
-      iconWrap.className = 'stapler-sim-zone-icon';
-      const customZoneUrl = this.sprites?.hudIcons?.zone;
-      if (customZoneUrl) {
-        const img = document.createElement('img');
-        img.className = this.sprites?.hudIconsPixelArt !== false ? 'is-pixel-art' : '';
-        img.src = customZoneUrl;
-        img.alt = '';
-        img.draggable = false;
-        iconWrap.appendChild(img);
-      } else {
-        iconWrap.innerHTML = PIXEL_ICONS.zone ?? '';
-      }
-
-      const labelEl = document.createElement('span');
-      labelEl.className = 'stapler-sim-zone-label';
-      labelEl.textContent = `${this.t('tool_zone', 'Zone')} [Z]`;
-
-      zoneBtn.append(iconWrap, labelEl);
-      zoneBtn.onclick = () => {
-        if (this.callbacks.onToggleZoneMode) {
-          this.callbacks.onToggleZoneMode();
-        } else {
-          this.callbacks.onSelectTool(zoneActive ? 'hoe' : 'zone');
-        }
-      };
-
-      const zoneHangWrap = document.createElement('div');
-      zoneHangWrap.className = 'stapler-sim-hang-wrap is-zone-hang';
-      zoneHangWrap.append(makeHangPegs(), zoneBtn);
-      hangRow.appendChild(zoneHangWrap);
-    }
-
-    this.statusCardEl.append(mainPlaque, hangRow);
-  }
-
-  private renderVitalsCard(snap: SimulationHudSnapshot): void {
-    const hp = snap.health ?? 100;
-    const maxHp = snap.maxHealth ?? 100;
-    const vitalsKey = `${hp}|${maxHp}|${snap.stamina}|${snap.maxStamina}`;
-    if (vitalsKey === this.lastVitalsKey) {
-      return;
-    }
-    this.lastVitalsKey = vitalsKey;
-
-    this.vitalsCardEl.hidden = false;
-    this.vitalsCardEl.innerHTML = '';
+    goldRow.appendChild(goldTray);
 
     this.vitalsCardEl.append(
       this.buildResourceBarRow({
@@ -847,6 +968,7 @@ export class SimulationHudView {
         gauge: this.sprites?.staminaGauge,
         testId: 'sim-stamina',
       }),
+      goldRow,
     );
   }
 
@@ -869,7 +991,6 @@ export class SimulationHudView {
 
     const valText = document.createElement('span');
     valText.className = `stapler-sim-stam-val ${stateClass}`.trim();
-    valText.dataset.testid = opts.testId;
     valText.textContent = `${opts.value}/${opts.max}`;
 
     if (opts.spec) {
@@ -883,6 +1004,7 @@ export class SimulationHudView {
       }
       const track = document.createElement('div');
       track.className = `stapler-sim-stamina-bar is-${opts.kind}`;
+      track.dataset.testid = opts.testId;
       track.setAttribute('role', 'progressbar');
       track.setAttribute('aria-valuenow', String(opts.value));
       track.setAttribute('aria-valuemax', String(opts.max));
@@ -895,27 +1017,38 @@ export class SimulationHudView {
       fill.style.width = `${pct}%`;
       fillClip.appendChild(fill);
       track.appendChild(fillClip);
-      row.append(track, valText);
+      row.append(track);
+      if (this.showBarValues) {
+        row.append(valText);
+      }
     } else if (opts.gauge && opts.gauge.frames > 0) {
       const frameIdx = Math.round(ratio * (opts.gauge.frames - 1));
       const size = opts.gauge.displaySize ?? 28;
       const wheel = document.createElement('span');
       wheel.className = 'stapler-sim-stamina-wheel';
+      wheel.dataset.testid = opts.testId;
       wheel.setAttribute('aria-hidden', 'true');
       wheel.style.width = `${size}px`;
       wheel.style.height = `${size}px`;
       wheel.style.backgroundImage = `url("${opts.gauge.url}")`;
       wheel.style.backgroundSize = `${opts.gauge.frames * size}px ${size}px`;
       wheel.style.backgroundPosition = `-${frameIdx * size}px 0px`;
-      row.append(wheel, valText);
+      row.append(wheel);
+      if (this.showBarValues) {
+        row.append(valText);
+      }
     } else {
       const bar = document.createElement('div');
       bar.className = 'stapler-sim-bar-track';
+      bar.dataset.testid = opts.testId;
       const fill = document.createElement('div');
       fill.className = `stapler-sim-bar-fill is-${opts.kind}`;
       fill.style.width = `${pct}%`;
       bar.appendChild(fill);
-      row.append(bar, valText);
+      row.append(bar);
+      if (this.showBarValues) {
+        row.append(valText);
+      }
     }
 
     return row;
@@ -1147,7 +1280,7 @@ export class SimulationHudView {
       const s = slots[i];
       return s ? `${s.itemId}:${s.quantity}` : '_';
     }).join(',');
-    const hotbarKey = `slotted|${this.layout}|${this.showUtilityDock}|${activeIdx}|${zoneActive}|${this.activeModal ?? 'none'}|${sliceSig}`;
+    const hotbarKey = `slotted|${this.layout}|${this.clockPlacement}|${snap.zoningEnabled}|${this.showUtilityDock}|${activeIdx}|${zoneActive}|${this.activeModal ?? 'none'}|${sliceSig}`;
     if (hotbarKey === this.lastHotbarKey) {
       return;
     }
@@ -1156,6 +1289,16 @@ export class SimulationHudView {
     this.hotbarEl.innerHTML = '';
     this.utilityBarEl.innerHTML = '';
     this.utilityBarEl.hidden = this.layout !== 'bottom_hotbar' || !this.showUtilityDock;
+
+    const dockZoneInHotbar =
+      snap.zoningEnabled &&
+      (this.layout === 'bottom_hotbar' || this.clockPlacement === 'bottom_left_idle');
+    if (dockZoneInHotbar) {
+      const zoneBtn = this.buildZoneToggleButton(zoneActive, 'hotbar');
+      const leftSep = document.createElement('div');
+      leftSep.className = 'stapler-sim-sep';
+      this.hotbarEl.append(zoneBtn, leftSep);
+    }
 
     for (let i = 0; i < hotbarCount; i += 1) {
       const slot = slots[i] ?? null;
@@ -1351,7 +1494,9 @@ export class SimulationHudView {
         ? `inv|${snap.inventoryRevision ?? 0}|${snap.money}|${snap.activeSlotIndex ?? 0}|${snap.heldItem ? `${snap.heldItem.itemId}:${snap.heldItem.quantity}` : 'none'}`
         : this.activeModal === 'settlement'
           ? `settle|${this.lastReport?.dayCompleted ?? 0}|${snap.runStatus}`
-          : `${this.activeModal}|${snap.day}|${snap.money}|${snap.inventoryRevision ?? 0}|${snap.sellBoxEstimatedPayout}`;
+          : this.activeModal === 'calendar'
+            ? `cal|${snap.month}|${snap.day}|${snap.daysPerMonth}|${this.formatDayClockTime(snap.dayProgress)}|${snap.quotaEnabled}|${snap.currentQuota}`
+            : `${this.activeModal}|${snap.day}|${snap.money}|${snap.inventoryRevision ?? 0}|${snap.sellBoxEstimatedPayout}`;
 
     if (modalKey === this.lastModalKey) {
       this.updateHeldCursor(snap);
@@ -1371,6 +1516,8 @@ export class SimulationHudView {
       this.renderMarketModal(snap);
     } else if (this.activeModal === 'sell_box') {
       this.renderSellBoxModal(snap);
+    } else if (this.activeModal === 'calendar') {
+      this.renderCalendarModal(snap);
     } else if (this.activeModal === 'settlement' && this.lastReport) {
       this.renderSettlementModal(snap, this.lastReport);
     }
@@ -1825,6 +1972,61 @@ export class SimulationHudView {
     }
 
     this.modalPanelEl.append(list, footer);
+  }
+
+  private renderCalendarModal(snap: SimulationHudSnapshot): void {
+    const monthLabel = `${this.t('calendar_month', 'Month')} ${snap.month}`;
+    const header = this.buildModalHeader(
+      `${this.t('calendar_title', 'Calendar')} · ${monthLabel}`,
+      () => this.closeModals(),
+    );
+    this.modalPanelEl.appendChild(header);
+
+    const isDusk = snap.dayProgress >= 0.72;
+    const isAfternoon = snap.dayProgress >= 0.42 && !isDusk;
+    const phaseLabel = isDusk
+      ? this.t('clock_dusk', 'Dusk')
+      : isAfternoon
+        ? this.t('clock_afternoon', 'Afternoon')
+        : this.t('clock_morning', 'Morning');
+
+    const sub = document.createElement('p');
+    sub.className = 'stapler-sim-modal-sub';
+    sub.textContent = `${this.t('hud_day', 'Day')} ${snap.day}/${snap.daysPerMonth} · ${this.formatDayClockTime(snap.dayProgress)} (${phaseLabel})`;
+    this.modalPanelEl.appendChild(sub);
+
+    const grid = document.createElement('div');
+    grid.className = 'stapler-sim-calendar-grid';
+    grid.dataset.testid = 'calendar-grid';
+
+    for (let d = 1; d <= snap.daysPerMonth; d += 1) {
+      const cell = document.createElement('div');
+      const isToday = d === snap.day;
+      const isPast = d < snap.day;
+      const isQuotaDay = snap.quotaEnabled && d === snap.daysPerMonth;
+      cell.className = `stapler-sim-cal-day ${isToday ? 'is-today' : ''} ${isPast ? 'is-past' : ''} ${isQuotaDay ? 'is-event' : ''}`.trim();
+
+      const numEl = document.createElement('span');
+      numEl.className = 'stapler-sim-cal-num';
+      numEl.textContent = `${this.t('hud_day_short', 'D')}${d}`;
+
+      const tagEl = document.createElement('span');
+      tagEl.className = 'stapler-sim-cal-tag';
+      if (isToday) {
+        tagEl.textContent = this.t('calendar_today', 'Today');
+      } else if (isPast) {
+        tagEl.textContent = '✓';
+      } else if (isQuotaDay) {
+        tagEl.textContent = `${snap.currentQuota}g`;
+      } else {
+        tagEl.textContent = '·';
+      }
+
+      cell.append(numEl, tagEl);
+      grid.appendChild(cell);
+    }
+
+    this.modalPanelEl.appendChild(grid);
   }
 
   private buildModalHeader(titleText: string, onClose: () => void): HTMLDivElement {

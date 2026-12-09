@@ -173,6 +173,9 @@ describe('validateGameManifest', () => {
       pixelArtUi: true,
       pauseMenuLayout: 'hierarchical',
       simHudLayout: 'bottom_hotbar',
+      simHudClockPlacement: 'bottom_left_idle',
+      simHudIdleClockDelaySec: 1.5,
+      simHudShowBarValues: false,
       simHudUtilityDock: false,
       fontFaces: [{ family: 'PixelBody', url: '/assets/fonts/body.ttf' }],
       sprites: {
@@ -204,7 +207,7 @@ describe('validateGameManifest', () => {
       cameraFocus: [5, 5],
       titleKey: 'title_game',
       bgmId: 'bgm_pause',
-      credits: [{ roleKey: 'role_art', name: 'Artist' }],
+      credits: [{ categoryKey: 'cat_art', roleKey: 'role_art', name: 'Artist' }],
     };
     const validatedTitled = validateGameManifest(titledManifest);
     expect(validatedTitled.controlMode).toBe('direct_action');
@@ -238,6 +241,18 @@ describe('validateGameManifest', () => {
     const badUtilityDock = structuredClone(titledManifest) as Record<string, unknown>;
     (badUtilityDock.uiTheme as Record<string, unknown>).simHudUtilityDock = 'none';
     expect(() => validateGameManifest(badUtilityDock)).toThrow(/simHudUtilityDock/);
+
+    const badClockPlacement = structuredClone(titledManifest) as Record<string, unknown>;
+    (badClockPlacement.uiTheme as Record<string, unknown>).simHudClockPlacement = 'center';
+    expect(() => validateGameManifest(badClockPlacement)).toThrow(/simHudClockPlacement/);
+
+    const badIdleDelay = structuredClone(titledManifest) as Record<string, unknown>;
+    (badIdleDelay.uiTheme as Record<string, unknown>).simHudIdleClockDelaySec = -1;
+    expect(() => validateGameManifest(badIdleDelay)).toThrow(/simHudIdleClockDelaySec/);
+
+    const badShowBarValues = structuredClone(titledManifest) as Record<string, unknown>;
+    (badShowBarValues.uiTheme as Record<string, unknown>).simHudShowBarValues = 'false';
+    expect(() => validateGameManifest(badShowBarValues)).toThrow(/simHudShowBarValues/);
 
     // Audio entries require valid kind and at least one format URL
     const validOgg = createValidManifest();

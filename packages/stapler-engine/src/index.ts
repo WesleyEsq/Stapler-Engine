@@ -102,6 +102,7 @@ export type { TitleScreenCallbacks, TitleScreenViewOptions, TitleSubView } from 
 export { LoadingView } from './ui/LoadingView';
 export { SimulationHudView } from './ui/SimulationHudView';
 export type { SimulationHudCallbacks, SimulationHudViewOptions } from './ui/SimulationHudView';
+export { HudIdleTracker } from './ui/HudIdleTracker';
 
 export { Inventory } from './simulation/Inventory';
 export type { InventoryAddResult, InventoryOptions } from './simulation/Inventory';

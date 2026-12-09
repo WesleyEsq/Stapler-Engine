@@ -112,6 +112,9 @@ export class UIOverlay {
           parent: this.root,
           i18n: options.i18n,
           layout: options.theme?.simHudLayout,
+          clockPlacement: options.theme?.simHudClockPlacement,
+          idleClockDelaySec: options.theme?.simHudIdleClockDelaySec,
+          showBarValues: options.theme?.simHudShowBarValues,
           showUtilityDock: options.theme?.simHudUtilityDock !== false,
           sprites: options.theme?.sprites,
           callbacks: options.simulationCallbacks,
@@ -764,6 +767,28 @@ function ensureDefaultStyles(): void {
   pointer-events: none;
 }
 
+.stapler-sim-bottom-left {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(12px) scale(0.96);
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.stapler-sim-bottom-left.is-idle-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+.stapler-sim-bottom-left:not(.is-idle-visible) .stapler-sim-status-main,
+.stapler-sim-bottom-left:not(.is-idle-visible) .stapler-sim-clock-btn {
+  pointer-events: none;
+}
+
 .stapler-sim-status {
   position: relative;
   pointer-events: auto;
@@ -1255,7 +1280,6 @@ function ensureDefaultStyles(): void {
   gap: clamp(6px, 1.2vh, 14px);
   max-width: 94vw;
   margin-top: 0;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), gap 0.28s ease;
 }
 
 .stapler-title-logo {
@@ -1265,33 +1289,10 @@ function ensureDefaultStyles(): void {
   max-height: clamp(185px, 32vh, 275px);
   object-fit: contain;
   filter: drop-shadow(0 12px 24px rgba(16, 9, 4, 0.52));
-  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .stapler-title-content.is-subview .stapler-title-hero {
-  transform: translateY(-6px);
-  gap: 0;
-}
-
-.stapler-title-content.is-subview .stapler-title-logo {
-  width: clamp(200px, 26vw, 290px);
-  max-height: clamp(84px, 14vh, 130px);
-}
-
-.stapler-title-content.is-subview .stapler-title-heading {
-  font-size: clamp(1.8rem, 4vw, 2.8rem);
-}
-
-.stapler-title-content.is-subview .stapler-title-subtitle {
-  max-height: 0;
-  opacity: 0;
-  padding-top: 0;
-  padding-bottom: 0;
-  border-width: 0;
-  margin: 0;
-  overflow: hidden;
-  pointer-events: none;
-  box-shadow: none;
+  display: none;
 }
 
 .stapler-title-logo.is-pixel-art {
@@ -1325,7 +1326,6 @@ function ensureDefaultStyles(): void {
   padding: 5px 14px;
   border-radius: 6px;
   max-height: 80px;
-  transition: opacity 0.2s ease, max-height 0.25s ease;
 }
 
 .stapler-title-subtitle.is-splash {
@@ -1356,7 +1356,7 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-title-panel {
-  width: clamp(290px, 37vw, 390px);
+  width: clamp(330px, 40vw, 430px);
   max-width: 92vw;
   flex: 0 1 auto;
   min-height: 0;
@@ -1371,20 +1371,46 @@ function ensureDefaultStyles(): void {
   border-radius: var(--stapler-pause-radius, 12px);
   padding: clamp(10px, 1.5vh, 18px) clamp(14px, 1.8vw, 20px);
   box-shadow: var(--stapler-pause-shadow, 0 18px 44px rgba(0, 0, 0, 0.52));
-  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .stapler-title-panel.is-subview {
-  width: clamp(460px, 68vw, 720px);
-  max-width: 92vw;
   max-height: 100%;
 }
 
-.stapler-title-panel.is-subview .stapler-btn,
-.stapler-title-panel.is-subview .stapler-select {
-  padding: 8px 16px;
-  font-size: 1.04em;
-  min-height: 38px;
+.stapler-title-panel .stapler-audio-control input[type='range'] {
+  width: clamp(82px, 11vw, 124px);
+}
+
+.stapler-title-panel .stapler-save-meta {
+  min-width: 0;
+}
+
+.stapler-credits-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stapler-credits-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.14));
+  border-radius: 6px;
+}
+
+.stapler-credits-category {
+  margin: 0;
+  font-family: var(--stapler-title-font, inherit);
+  font-size: 0.92em;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: var(--stapler-pause-text, #f4efe6);
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.18));
 }
 
 .stapler-credits-list {
@@ -1393,31 +1419,26 @@ function ensureDefaultStyles(): void {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
 }
 
-.stapler-credits-row {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 9px 12px;
-  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.06));
-  border: 1px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.14));
-  border-radius: 6px;
+.stapler-credits-item {
+  font-size: 0.86em;
+  line-height: 1.35;
+  text-align: left;
 }
 
 .stapler-credits-name {
-  font-size: 0.94em;
   font-weight: 800;
-  text-align: left;
+}
+
+.stapler-credits-sep {
+  color: var(--stapler-pause-muted, #b7bdcc);
 }
 
 .stapler-credits-role {
-  font-size: 0.8em;
   color: var(--stapler-pause-muted, #b7bdcc);
   font-weight: 600;
-  text-align: left;
 }
 
 .stapler-title-footer {
@@ -1457,6 +1478,241 @@ function ensureDefaultStyles(): void {
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
 }
 
+.stapler-sim-status-main.is-compact-square,
+.stapler-sim-status-main.is-big-clock {
+  padding: 10px 14px;
+  min-width: 128px;
+  min-height: 92px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.stapler-sim-status-main.is-ac-clock {
+  padding: 6px 11px;
+  min-width: 136px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.stapler-sim-status-main.is-ac-clock .stapler-sim-clock-btn {
+  gap: 3px;
+}
+
+.stapler-sim-ac-time-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.stapler-sim-ac-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stapler-sim-ac-icon svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.stapler-sim-ac-time {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.stapler-sim-ac-hm {
+  font-size: 1.24em;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+
+.stapler-sim-ac-period {
+  font-size: 0.62em;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+.stapler-sim-ac-divider {
+  width: 100%;
+  height: 2px;
+  background: rgba(144, 98, 93, 0.28);
+  margin: 1px 0;
+}
+
+.stapler-sim-ac-date-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  font-size: 0.6em;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+.stapler-sim-ac-date {
+  opacity: 0.88;
+}
+
+.stapler-sim-ac-phase {
+  color: var(--stapler-pause-muted, #6b4731);
+  opacity: 0.95;
+}
+
+.stapler-sim-ac-phase.is-dusk {
+  color: #8f2d1f;
+}
+
+.stapler-sim-clock-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: center;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.stapler-sim-clock-btn:hover {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+.stapler-sim-clock-btn.is-paused {
+  opacity: 0.75;
+}
+
+.stapler-sim-big-time {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.stapler-sim-big-hm {
+  font-size: 1.72em;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.stapler-sim-big-period {
+  font-size: 0.78em;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  opacity: 0.88;
+}
+
+.stapler-sim-big-date {
+  font-size: 0.72em;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  opacity: 0.82;
+  white-space: nowrap;
+}
+
+.stapler-sim-left-sidebar {
+  position: absolute;
+  top: 138px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.stapler-sim-sidebar-btn {
+  position: relative;
+  pointer-events: auto;
+  width: 52px;
+  height: 52px;
+  padding: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--stapler-pause-card-bg, rgba(36, 30, 24, 0.94));
+  color: var(--stapler-pause-text, #f4efe6);
+  border: 2px solid var(--stapler-pause-border, rgba(255, 255, 255, 0.2));
+  border-radius: 10px;
+  cursor: pointer;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.3);
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+.stapler-sim-sidebar-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.stapler-sim-sidebar-btn.is-active {
+  background: var(--stapler-pause-primary-bg, #689b3e);
+  color: var(--stapler-pause-primary-text, #fffdf7);
+  border-color: var(--stapler-accent, #d97b29);
+}
+
+.stapler-sim-sidebar-icon {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stapler-sim-sidebar-icon img,
+.stapler-sim-sidebar-icon svg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.stapler-sim-sidebar-icon img.is-pixel-art {
+  image-rendering: pixelated;
+}
+
+.stapler-sim-sidebar-key {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  background: #3b2416;
+  color: #fff6dc;
+  border: 1px solid rgba(255, 232, 180, 0.45);
+  padding: 2px 5px;
+  font-size: 0.56em;
+  font-weight: 800;
+  line-height: 1;
+  z-index: 1;
+}
+
 .stapler-sim-clock-card {
   display: flex;
   align-items: center;
@@ -1474,6 +1730,37 @@ function ensureDefaultStyles(): void {
   justify-content: center;
   overflow: hidden;
   box-sizing: border-box;
+}
+
+.stapler-sim-status-main.is-compact-square .stapler-sim-dial-box {
+  width: 118px;
+  height: 74px;
+}
+
+.stapler-sim-clock-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 1px 2px 0;
+  font-size: 0.64em;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--stapler-pause-text, #f4efe6);
+}
+
+.stapler-sim-clock-strip.is-paused {
+  opacity: 0.72;
+}
+
+.stapler-sim-clock-date {
+  opacity: 0.92;
+}
+
+.stapler-sim-clock-time {
+  font-weight: 900;
 }
 
 .stapler-sim-dial-svg {
@@ -1631,6 +1918,12 @@ function ensureDefaultStyles(): void {
   pointer-events: none;
 }
 
+.stapler-sim-hang-row.is-centered {
+  width: 100%;
+  justify-content: center;
+  padding-left: 0;
+}
+
 .stapler-sim-hang-wrap {
   display: inline-flex;
   flex-direction: column;
@@ -1778,12 +2071,99 @@ function ensureDefaultStyles(): void {
   pointer-events: none;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: clamp(195px, 19vw, 245px);
-  padding: 8px 0 0 0;
+  gap: 5px;
+  width: 174px;
+  min-width: 174px;
+  padding: 0;
   background: transparent;
   border: none;
   box-shadow: none;
+}
+
+.stapler-sim-gold-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.stapler-sim-money.is-floating {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffe88a;
+  font-size: 0.96em;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    -1px -1px 0 #2b1a0e,
+    1px -1px 0 #2b1a0e,
+    -1px 1px 0 #2b1a0e,
+    1px 1px 0 #2b1a0e,
+    0 2px 0 #1e1007;
+}
+
+.stapler-sim-money.is-floating .stapler-sim-coin-icon {
+  filter: drop-shadow(0 2px 0 rgba(22, 14, 8, 0.55));
+}
+
+.stapler-sim-quota.is-floating {
+  color: #fff6dc;
+  font-size: 0.78em;
+  font-weight: 700;
+  text-shadow:
+    -1px -1px 0 #2b1a0e,
+    1px -1px 0 #2b1a0e,
+    -1px 1px 0 #2b1a0e,
+    1px 1px 0 #2b1a0e;
+}
+
+.stapler-sim-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.stapler-sim-cal-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px 6px;
+  background: var(--stapler-pause-card-bg, rgba(255, 255, 255, 0.08));
+  color: var(--stapler-pause-text, #f4efe6);
+  border: 2px solid var(--stapler-pause-card-border, rgba(255, 255, 255, 0.18));
+  border-radius: 8px;
+  text-align: center;
+}
+
+.stapler-sim-cal-day.is-past {
+  opacity: 0.6;
+}
+
+.stapler-sim-cal-day.is-today {
+  border-color: var(--stapler-accent, #d97a38);
+  background: var(--stapler-pause-primary-bg, rgba(217, 122, 56, 0.25));
+  color: var(--stapler-pause-primary-text, #fff);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.2);
+}
+
+.stapler-sim-cal-day.is-event:not(.is-today) {
+  border-color: var(--stapler-accent, #d97a38);
+}
+
+.stapler-sim-cal-num {
+  font-size: 0.92em;
+  font-weight: 900;
+}
+
+.stapler-sim-cal-tag {
+  font-size: 0.72em;
+  font-weight: 700;
+  opacity: 0.9;
 }
 
 .stapler-sim-vitals .stapler-sim-stam-icon,
@@ -2210,7 +2590,7 @@ function ensureDefaultStyles(): void {
   color: #a82820;
 }
 
-.stapler-ui-root[data-pixel-art='true'] .stapler-credits-role,
+.stapler-ui-root[data-pixel-art='true'] .stapler-credits-item,
 .stapler-ui-root[data-pixel-art='true'] .stapler-save-detail,
 .stapler-ui-root[data-pixel-art='true'] .stapler-sim-small {
   font-size: 0.86em;
@@ -2283,7 +2663,7 @@ function ensureDefaultStyles(): void {
 .stapler-ui-root[data-pixel-art='true'] .stapler-save-row,
 .stapler-ui-root[data-pixel-art='true'] .stapler-setting-row,
 .stapler-ui-root[data-pixel-art='true'] .stapler-sim-modal-row,
-.stapler-ui-root[data-pixel-art='true'] .stapler-credits-row,
+.stapler-ui-root[data-pixel-art='true'] .stapler-credits-group,
 .stapler-ui-root[data-pixel-art='true'] .stapler-pause-confirm-msg,
 .stapler-ui-root[data-pixel-art='true'] .stapler-pause-ledger,
 .stapler-ui-root[data-pixel-art='true'] .stapler-sim-bar-track,
@@ -2348,19 +2728,36 @@ function ensureDefaultStyles(): void {
   padding: 4px 8px;
 }
 
+.stapler-ui-root[data-sprite-panel='true'] .stapler-sim-status-main.is-compact-square,
+.stapler-ui-root[data-sprite-panel='true'] .stapler-sim-status-main.is-big-clock {
+  padding: 8px 12px;
+  min-width: 146px;
+  min-height: 102px;
+}
+
+.stapler-ui-root[data-sprite-panel='true'] .stapler-sim-status-main.is-ac-clock {
+  border-width: 8px;
+  border-image-width: 8px;
+  padding: 5px 11px;
+  min-width: 144px;
+  min-height: 0;
+  filter: drop-shadow(0 4px 0 rgba(34, 20, 12, 0.36));
+}
+
 .stapler-ui-root[data-sprite-card='true'] .stapler-sim-gold-tray {
   background: transparent;
   border-style: solid;
   border-color: transparent;
   border-radius: 0;
-  border-width: var(--stapler-9s-card-width, 12px);
+  border-width: 6px;
   border-image-source: var(--stapler-9s-card-src);
   border-image-slice: var(--stapler-9s-card-slice);
-  border-image-width: var(--stapler-9s-card-width, 12px);
+  border-image-width: 6px;
   border-image-repeat: stretch;
   box-shadow: none;
-  filter: drop-shadow(0 5px 0 rgba(34, 20, 12, 0.38));
-  padding: 0 8px 0 4px;
+  filter: drop-shadow(0 3px 0 rgba(34, 20, 12, 0.34));
+  padding: 2px 9px 2px 5px;
+  gap: 5px;
 }
 
 .stapler-ui-root[data-sprite-hud-dial='true'] .stapler-sim-dial-box {
@@ -2378,8 +2775,13 @@ function ensureDefaultStyles(): void {
   filter: drop-shadow(0 2px 0 rgba(34, 20, 12, 0.28));
 }
 
+.stapler-ui-root[data-sprite-hud-dial='true'] .stapler-sim-status-main.is-compact-square .stapler-sim-dial-box {
+  width: 118px;
+  height: 78px;
+}
+
 .stapler-ui-root[data-sprite-stamina-track='true'] .stapler-sim-stamina-bar {
-  height: 26px;
+  height: 22px;
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -2391,7 +2793,7 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-ui-root[data-sprite-health-track='true'] .stapler-sim-stamina-bar.is-health {
-  height: 26px;
+  height: 22px;
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -2440,7 +2842,7 @@ function ensureDefaultStyles(): void {
 .stapler-ui-root[data-sprite-card='true'] .stapler-save-row,
 .stapler-ui-root[data-sprite-card='true'] .stapler-setting-row,
 .stapler-ui-root[data-sprite-card='true'] .stapler-sim-modal-row,
-.stapler-ui-root[data-sprite-card='true'] .stapler-credits-row,
+.stapler-ui-root[data-sprite-card='true'] .stapler-credits-group,
 .stapler-ui-root[data-sprite-card='true'] .stapler-pause-confirm-msg,
 .stapler-ui-root[data-sprite-card='true'] .stapler-pause-ledger {
   background: transparent;
@@ -2454,6 +2856,10 @@ function ensureDefaultStyles(): void {
   border-image-repeat: stretch;
   box-shadow: none;
   padding: 2px 8px;
+}
+
+.stapler-ui-root[data-sprite-card='true'] .stapler-credits-group {
+  padding: 6px 10px;
 }
 
 .stapler-ui-root[data-sprite-button='true'] .stapler-btn,
@@ -2551,9 +2957,15 @@ function ensureDefaultStyles(): void {
   padding: 0;
 }
 
-.stapler-ui-root[data-sprite-slot='true'] .stapler-sim-hud.is-layout-bottom_hotbar .stapler-sim-hotbar .stapler-sim-icon-btn.stapler-sim-dots-btn {
+.stapler-ui-root[data-sprite-slot='true'] .stapler-sim-hud.is-layout-bottom_hotbar .stapler-sim-hotbar .stapler-sim-icon-btn.stapler-sim-dots-btn,
+.stapler-ui-root[data-sprite-slot='true'] .stapler-sim-hud.is-layout-bottom_hotbar .stapler-sim-hotbar .stapler-sim-icon-btn.stapler-sim-zone-slot-btn {
   width: clamp(44px, 4vw, 52px);
   min-width: clamp(44px, 4vw, 52px);
+}
+
+.stapler-ui-root[data-sprite-slot='true'] .stapler-sim-hud.is-layout-bottom_hotbar .stapler-sim-hotbar .stapler-sim-icon-btn.stapler-sim-zone-slot-btn .stapler-sim-icon-art {
+  width: 34px;
+  height: 34px;
 }
 
 .stapler-ui-root[data-sprite-slot='true'] .stapler-sim-hud.is-layout-bottom_hotbar .stapler-sim-hotbar .stapler-sim-icon-btn.is-active {
@@ -2582,7 +2994,8 @@ function ensureDefaultStyles(): void {
   text-shadow: 0 2px 0 rgba(28, 46, 16, 0.72);
 }
 
-.stapler-ui-root[data-sprite-card='true'] .stapler-sim-zone-toggle {
+.stapler-ui-root[data-sprite-card='true'] .stapler-sim-zone-toggle,
+.stapler-ui-root[data-sprite-card='true'] .stapler-sim-sidebar-btn {
   background: transparent;
   border-style: solid;
   border-color: transparent;
@@ -2593,10 +3006,21 @@ function ensureDefaultStyles(): void {
   border-image-width: var(--stapler-9s-card-width, 10px);
   border-image-repeat: stretch;
   box-shadow: none;
+  filter: drop-shadow(0 4px 0 rgba(34, 20, 12, 0.36));
+}
+
+.stapler-ui-root[data-sprite-card='true'] .stapler-sim-zone-toggle {
   padding: 2px 8px;
 }
 
-.stapler-ui-root[data-sprite-btn-primary='true'] .stapler-sim-zone-toggle.is-active {
+.stapler-ui-root[data-sprite-card='true'] .stapler-sim-sidebar-btn {
+  width: 54px;
+  height: 54px;
+  padding: 0;
+}
+
+.stapler-ui-root[data-sprite-btn-primary='true'] .stapler-sim-zone-toggle.is-active,
+.stapler-ui-root[data-sprite-btn-primary='true'] .stapler-sim-sidebar-btn.is-active {
   background: transparent;
   border-width: var(--stapler-9s-btn-primary-width, 10px);
   border-image-source: var(--stapler-9s-btn-primary-src);
@@ -2645,8 +3069,8 @@ function ensureDefaultStyles(): void {
 }
 
 .stapler-sim-coin-icon {
-  width: 24px;
-  height: 25px;
+  width: 20px;
+  height: 21px;
   image-rendering: pixelated;
   flex-shrink: 0;
   display: block;

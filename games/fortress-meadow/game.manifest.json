@@ -28,14 +28,14 @@
     "versionText": "v0.2 Demo · Stapler Engine",
     "bgmId": "bgm_title",
     "credits": [
-      { "roleKey": "credit_lowpoly_farm_kitchen", "name": "reodesuxz" },
-      { "roleKey": "credit_farm_buildings", "name": "Quaternius" },
-      { "roleKey": "credit_northern_forest", "name": "Hendrik Creates" },
-      { "roleKey": "credit_tiny_rpg_characters", "name": "Zeerie on itch.io" },
-      { "roleKey": "credit_cute_silly_music", "name": "chajamakesmusic" },
-      { "roleKey": "credit_cartoon_textures", "name": "slurpcanon" },
-      { "roleKey": "credit_sprout_lands_ui", "name": "Cup Nooble" },
-      { "roleKey": "credit_gandalfhardcore_items", "name": "gandalfhardcore" }
+      { "categoryKey": "credit_cat_3d", "roleKey": "credit_lowpoly_farm_kitchen", "name": "reodesuxz" },
+      { "categoryKey": "credit_cat_3d", "roleKey": "credit_farm_buildings", "name": "Quaternius" },
+      { "categoryKey": "credit_cat_3d", "roleKey": "credit_northern_forest", "name": "Hendrik Creates" },
+      { "categoryKey": "credit_cat_2d_ui", "roleKey": "credit_tiny_rpg_characters", "name": "Zeerie on itch.io" },
+      { "categoryKey": "credit_cat_2d_ui", "roleKey": "credit_gandalfhardcore_items", "name": "gandalfhardcore" },
+      { "categoryKey": "credit_cat_2d_ui", "roleKey": "credit_cartoon_textures", "name": "slurpcanon" },
+      { "categoryKey": "credit_cat_2d_ui", "roleKey": "credit_sprout_lands_ui", "name": "Cup Nooble" },
+      { "categoryKey": "credit_cat_music", "roleKey": "credit_cute_silly_music", "name": "chajamakesmusic" }
     ]
   },
   "engineConfig": {
@@ -55,6 +55,9 @@
     "pixelArtUi": true,
     "pauseMenuLayout": "hierarchical",
     "simHudLayout": "bottom_hotbar",
+    "simHudClockPlacement": "bottom_left_idle",
+    "simHudIdleClockDelaySec": 1.5,
+    "simHudShowBarValues": false,
     "simHudUtilityDock": false,
     "accentColor": "#d97b29",
     "pauseBackdrop": "rgba(24, 16, 10, 0.62)",

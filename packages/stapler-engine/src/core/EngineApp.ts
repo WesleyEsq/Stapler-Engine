@@ -265,12 +265,15 @@ export class EngineApp {
       simulationCallbacks: this.simulation
         ? {
             onSelectTool: (tool) => {
+              this.ui?.simulationHud?.notifyPlayerActivity();
               this.selectSimulationTool(tool);
             },
             onSelectSlot: (slotIndex) => {
+              this.ui?.simulationHud?.notifyPlayerActivity();
               this.selectSimulationSlot(slotIndex);
             },
             onToggleZoneMode: () => {
+              this.ui?.simulationHud?.notifyPlayerActivity();
               this.toggleZoneMode();
             },
             onClickInventorySlot: (slotIndex, button) => {
@@ -682,6 +685,7 @@ export class EngineApp {
 
     this.ui.loading.hide();
     this.fsm.transition('EXPLORE');
+    this.ui.simulationHud?.notifyPlayerActivity();
     active.mover.setEnabled(true);
 
     if (!options.skipAutosave && prevMode !== 'BOOT' && this.saves.enableAutosave) {
@@ -1037,12 +1041,14 @@ export class EngineApp {
         if (e.code.startsWith('Digit')) {
           const digit = Number(e.code.slice(5));
           if (Number.isInteger(digit) && digit >= 1 && digit <= this.simulation.getHotbarSlotsCount()) {
+            this.ui.simulationHud.notifyPlayerActivity();
             this.selectSimulationSlot(digit - 1);
             return;
           }
         }
         if (e.code === 'KeyZ' && this.simulation.isZoningEnabled()) {
           e.preventDefault();
+          this.ui.simulationHud.notifyPlayerActivity();
           this.toggleZoneMode();
           return;
         }
@@ -1173,6 +1179,7 @@ export class EngineApp {
     if (!this.simulation?.usesSlottedHotbar()) return;
     if (this.ui?.simulationHud?.isBlockingGameplay()) return;
     if (Math.abs(e.deltaY) < 1 && Math.abs(e.deltaX) < 1) return;
+    this.ui?.simulationHud?.notifyPlayerActivity();
     const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
     this.simulation.cycleHotbarSlot(delta > 0 ? 1 : -1);
     this.zoneDrag = null;
@@ -1277,6 +1284,7 @@ export class EngineApp {
     button: number,
     _playerPos: Vec2,
   ): boolean {
+    this.ui?.simulationHud?.notifyPlayerActivity();
     if (!this.simulation || !this.simulation.isZoningEnabled()) return false;
     if (this.simulation.getActiveTool() !== 'zone') return false;
     if (button !== 0 && button !== 2) return false;
@@ -1363,6 +1371,7 @@ export class EngineApp {
     tile: { col: number; row: number; x: number; z: number },
     playerPos: Vec2,
   ): boolean {
+    this.ui?.simulationHud?.notifyPlayerActivity();
     const isDirectAction = this.manifest.controlMode === 'direct_action';
     const mover = this.sceneManager?.getActive()?.mover;
 
@@ -1401,6 +1410,7 @@ export class EngineApp {
   }
 
   private handleSpaceFallback(playerPos: Vec2, facingVec: Vec2): boolean {
+    this.ui?.simulationHud?.notifyPlayerActivity();
     if (!this.simulation) return false;
     const candidates = [
       {
@@ -1679,6 +1689,11 @@ export class EngineApp {
         if (mode === 'EXPLORE' && this.simulation) {
           const modalOpen = this.ui?.simulationHud?.isBlockingGameplay() ?? false;
           const clockPaused = active.envConfig.pausesClock === true || modalOpen;
+          if (modalOpen || active.mover.isMoving()) {
+            this.ui?.simulationHud?.notifyPlayerActivity();
+          } else {
+            this.ui?.simulationHud?.tickIdle(dt);
+          }
           const autoReport = this.simulation.tickClock(dt, clockPaused);
           if (autoReport) {
             this.lastHudClockHalfSec = -1;

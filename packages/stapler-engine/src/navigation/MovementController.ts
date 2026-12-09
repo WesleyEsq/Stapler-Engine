@@ -212,6 +212,22 @@ export class MovementController {
     return { ...this.lastFacingVec };
   }
 
+  /** Returns `true` when the player is actively moving via keyboard or click-path. */
+  isMoving(): boolean {
+    if (!this.enabled) return false;
+    if (this.waypoints.length > 0) return true;
+    return (
+      this.keysDown.has('KeyW') ||
+      this.keysDown.has('KeyA') ||
+      this.keysDown.has('KeyS') ||
+      this.keysDown.has('KeyD') ||
+      this.keysDown.has('ArrowUp') ||
+      this.keysDown.has('ArrowDown') ||
+      this.keysDown.has('ArrowLeft') ||
+      this.keysDown.has('ArrowRight')
+    );
+  }
+
   faceToward(targetX: number, targetZ: number): void {
     const pos = this.sprite.getPosition();
     const dx = targetX - pos.x;

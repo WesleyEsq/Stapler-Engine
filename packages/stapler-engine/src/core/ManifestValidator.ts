@@ -277,6 +277,29 @@ export function validateGameManifest(raw: unknown): GameManifest {
       );
     }
     if (
+      theme.simHudClockPlacement !== undefined &&
+      theme.simHudClockPlacement !== 'top_left' &&
+      theme.simHudClockPlacement !== 'bottom_left_idle'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.uiTheme.simHudClockPlacement must be "top_left" or "bottom_left_idle" when provided.',
+      );
+    }
+    if (theme.simHudIdleClockDelaySec !== undefined) {
+      assertPositiveNumber(
+        theme.simHudIdleClockDelaySec,
+        'uiTheme.simHudIdleClockDelaySec',
+      );
+    }
+    if (
+      theme.simHudShowBarValues !== undefined &&
+      typeof theme.simHudShowBarValues !== 'boolean'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.uiTheme.simHudShowBarValues must be a boolean when provided.',
+      );
+    }
+    if (
       theme.simHudUtilityDock !== undefined &&
       typeof theme.simHudUtilityDock !== 'boolean'
     ) {
@@ -520,6 +543,9 @@ export function validateGameManifest(raw: unknown): GameManifest {
           throw new ManifestValidationError(
             `GameManifest.titleScreen.credits[${i}] must be an object.`,
           );
+        }
+        if (entry.categoryKey !== undefined) {
+          assertNonEmptyString(entry.categoryKey, `titleScreen.credits[${i}].categoryKey`);
         }
         assertNonEmptyString(entry.roleKey, `titleScreen.credits[${i}].roleKey`);
         assertNonEmptyString(entry.name, `titleScreen.credits[${i}].name`);

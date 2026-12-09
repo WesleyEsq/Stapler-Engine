@@ -102,14 +102,8 @@
     },
     {
       "id": "icon_stamina",
-      "mode": "crop",
-      "source": "UI Sprites/Icons/All Icons.png",
-      "crop": [17, 227, 31, 239],
-      "paletteMap": {
-        "#78a158": "#3b6120",
-        "#fbfbf6": "#a6cf6b"
-      },
-      "scale": 2,
+      "mode": "wood_bolt",
+      "ramp": ["#ffffff", "#fff275", "#f5d749", "#e0b634", "#c49423"],
       "out": "public/assets/ui/icon_stamina.png",
       "publicUrl": "/assets/ui/icon_stamina.png"
     },
@@ -155,10 +149,7 @@
     },
     {
       "id": "icon_seeds",
-      "mode": "crop",
-      "sourceDir": "asset-src/icons/16x16 Pixel Art Item Icons",
-      "source": "16x16 items sheet.png",
-      "crop": [320, 64, 336, 80],
+      "mode": "seed_bag",
       "scale": 3,
       "out": "public/assets/ui/icon_seeds.png",
       "publicUrl": "/assets/ui/icon_seeds.png"
