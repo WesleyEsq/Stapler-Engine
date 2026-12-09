@@ -6,7 +6,7 @@ export type PauseMenuLayout = 'tabs' | 'hierarchical';
 
 export type SimHudLayout = 'classic' | 'top_icons' | 'bottom_hotbar';
 
-export type SimHudClockPlacement = 'top_left' | 'bottom_left_idle';
+export type SimHudClockPlacement = 'top_left' | 'bottom_left' | 'bottom_left_idle';
 
 export type TitleBackdropKind = 'scene' | 'image' | 'color';
 
@@ -47,6 +47,10 @@ export interface TitleScreenConfig {
   subtitleStyle?: 'banner' | 'splash';
   /** Optional subtle footer version string (e.g. `"v0.2"`). */
   versionText?: string;
+  /** When `true`, shows a "Click or Press Any Key to Start" prompt first (unlocking audio) before revealing menu buttons. */
+  pressToStart?: boolean;
+  /** Optional UI locale key for the press-to-start prompt. */
+  pressToStartKey?: string;
   /** Optional BGM track ID from `manifest.audio` played on the title screen. */
   bgmId?: string;
   /** Optional declarative credits entries shown in a Level 2 Credits panel. */
@@ -791,7 +795,7 @@ export interface UiThemeConfig {
   pixelArtUi?: boolean;
   pauseMenuLayout?: PauseMenuLayout;
   simHudLayout?: SimHudLayout;
-  /** Where the simulation clock/calendar sits (`'top_left'` default, or `'bottom_left_idle'` Animal Crossing style). */
+  /** Where the simulation clock/calendar sits (`'top_left'` default, `'bottom_left'` always-visible simple clock, or `'bottom_left_idle'` Animal Crossing style). */
   simHudClockPlacement?: SimHudClockPlacement;
   /** Seconds of player inactivity before `'bottom_left_idle'` clock fades in (default `1.5`). */
   simHudIdleClockDelaySec?: number;
@@ -814,6 +818,52 @@ export interface UiThemeConfig {
   pauseSubtitleKey?: string;
 }
 
+export type SplashExitTransition = 'slide_up' | 'fade';
+
+export type SplashSlideLayout = 'vertical' | 'horizontal';
+
+export interface SplashSlideConfig {
+  /** Optional SVG or image URL displayed beside/above the slide title. */
+  logoUrl?: string;
+  /** Literal title text (used directly when `titleKey` is omitted). */
+  title?: string;
+  /** Optional UI locale key for the slide title. */
+  titleKey?: string;
+  /** Literal subtitle text beneath the title. */
+  subtitle?: string;
+  /** Optional UI locale key for the slide subtitle. */
+  subtitleKey?: string;
+  /** Slide lockup layout (`'vertical'` default or `'horizontal'` with logo left, text right). */
+  layout?: SplashSlideLayout;
+  /** Slide background color (default `'#000000'`). */
+  backgroundColor?: string;
+  /** Slide foreground text color (default `'#ffffff'`). */
+  textColor?: string;
+  /** Optional accent color for subtitle/loader (default `'#ff8430'`). */
+  accentColor?: string;
+  /** CSS height for `logoUrl` (default `'clamp(96px, 18vh, 168px)'`). */
+  logoHeight?: string;
+  /** Seconds before advancing automatically to the next slide (or exiting if `requireClickToContinue` is `false`). */
+  durationSec?: number;
+}
+
+export interface SplashConfig {
+  /** Ordered splash slides shown on cold boot (e.g. engine logo, studio logo). */
+  slides: SplashSlideConfig[];
+  /** When `true` (default), holds on the final slide until the player clicks or presses a key (unlocking Web Audio). */
+  requireClickToContinue?: boolean;
+  /** Literal prompt text on the final slide (default `'Click or press any key to continue'`). */
+  promptText?: string;
+  /** Optional UI locale key for the continue prompt. */
+  promptKey?: string;
+  /** Exit animation when dismissing the splash (`'slide_up'` default or `'fade'`). */
+  exitTransition?: SplashExitTransition;
+  /** Exit animation duration in milliseconds (default `520`). */
+  exitDurationMs?: number;
+  /** Whether clicking/pressing a key skips intermediate timed slides (default `true`). */
+  skippable?: boolean;
+}
+
 export interface GameManifest {
   gameId: string;
   defaultLocale: string;
@@ -831,6 +881,8 @@ export interface GameManifest {
   pauseBgmId?: string;
   /** Optional declarative Title Screen displayed on boot before entering gameplay. */
   titleScreen?: TitleScreenConfig;
+  /** Optional boot splash sequence (e.g., engine/studio logos) shown while assets preload. */
+  splash?: SplashConfig;
   engineConfig?: Partial<EngineConfig>;
   /** Optional game-level visual theme & box customization for the HTML/CSS UI overlay. */
   uiTheme?: UiThemeConfig;

@@ -47,11 +47,16 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     expect(FORTRESS_MANIFEST.uiTheme?.pixelArtUi).toBe(true);
     expect(FORTRESS_MANIFEST.uiTheme?.pauseMenuLayout).toBe('hierarchical');
     expect(FORTRESS_MANIFEST.uiTheme?.simHudLayout).toBe('bottom_hotbar');
-    expect(FORTRESS_MANIFEST.uiTheme?.simHudClockPlacement).toBe('bottom_left_idle');
+    expect(FORTRESS_MANIFEST.uiTheme?.simHudClockPlacement).toBe('bottom_left');
     expect(FORTRESS_MANIFEST.uiTheme?.simHudShowBarValues).toBe(false);
     expect(FORTRESS_MANIFEST.titleScreen?.backdrop).toBe('scene');
     expect(FORTRESS_MANIFEST.titleScreen?.sceneEnvironmentId).toBe('farm_meadow');
+    expect(FORTRESS_MANIFEST.titleScreen?.pressToStart).toBe(true);
     expect(FORTRESS_MANIFEST.titleScreen?.bgmId).toBe('bgm_title');
+    expect(FORTRESS_MANIFEST.splash?.slides.length).toBeGreaterThanOrEqual(1);
+    expect(FORTRESS_MANIFEST.splash?.requireClickToContinue).toBe(false);
+    expect(FORTRESS_MANIFEST.splash?.slides[0]?.durationSec).toBe(3);
+    expect(publicAssets['../public/assets/ui/stapler.svg']).toBeDefined();
 
     // Wide 64x52 meadow (expanded North, West, East forest borders) with 8 starter farmable plots (4x2)
     expect(parsed.width).toBe(64);
@@ -80,14 +85,41 @@ describe('Fortress Meadow content integrity & portability gate', () => {
     for (let i = 0; i < (parsed.initialObstacles?.length ?? 0); i += 1) {
       if ((parsed.initialObstacles![i] ?? 0) > 0) obsCount += 1;
     }
-    expect(obsCount).toBeGreaterThanOrEqual(20);
+    expect(obsCount).toBeGreaterThanOrEqual(40);
     const palette = FORTRESS_MANIFEST.simulation?.obstaclePalette ?? [];
-    expect(palette.length).toBeGreaterThanOrEqual(5);
+    expect(palette).toContain('log_pile');
+    expect(palette.length).toBeGreaterThanOrEqual(6);
     for (const obsId of palette) {
       const def = FORTRESS_MANIFEST.simulation?.obstacles?.[obsId];
       expect(def, `Missing obstacle definition ${obsId}`).toBeDefined();
       const assetKey = `../public${def!.modelUrl}`;
       expect(publicAssets[assetKey], `Missing obstacle GLB ${assetKey}`).toBeDefined();
+    }
+
+    // All non-forest props inside the clearing have explicit collision bounds (no ghost clearing props)
+    const clearingProps = parsed.props.filter((p) => !p.name.startsWith('forest_tree_'));
+    expect(clearingProps.length).toBeGreaterThanOrEqual(6);
+    for (const prop of clearingProps) {
+      expect(prop.blocksMovement, `Prop "${prop.name}" should block movement`).toBe(true);
+      expect(prop.collider, `Prop "${prop.name}" should define rectangular collider bounds`).toBeDefined();
+    }
+
+    // Converted accent obstacles + log_pile obstacles exist at expected tiles
+    for (const [col, row] of [
+      [18, 21],
+      [19, 21],
+      [25, 22],
+      [28, 21],
+      [36, 21],
+      [44, 21],
+      [18, 34],
+      [18, 40],
+      [45, 34],
+      [44, 37],
+      [45, 40],
+      [46, 29],
+    ] as const) {
+      expect(parsed.initialObstacles![row * parsed.width + col]).toBeGreaterThan(0);
     }
 
     // Pickaxe occupies starter slot 3 and seeds sit in slot 4
@@ -109,10 +141,20 @@ describe('Fortress Meadow content integrity & portability gate', () => {
 
     const eastRoadPath = Pathfinder.findPath(built.navGrid, spawn, { x: 50.5, z: 31.5 }, { agentRadius: 0.28 });
     expect(eastRoadPath.length).toBeGreaterThanOrEqual(1);
+    // Widened east exit corridor keeps open grass shoulders flush with the tree borders (rows 29..34)
+    for (let col = 46; col <= 51; col += 1) {
+      for (let row = 29; row <= 34; row += 1) {
+        expect(built.navGrid.isTileBlocked(col, row)).toBe(false);
+      }
+      expect(built.navGrid.isTileBlocked(col, 28)).toBe(true);
+      expect(built.navGrid.isTileBlocked(col, 35)).toBe(true);
+    }
 
     // Forest perimeter blocks walking out to the map edges
     expect(built.navGrid.isTileBlocked(2, 2)).toBe(true);
     expect(built.navGrid.isTileBlocked(61, 49)).toBe(true);
+    expect(built.navGrid.isBlockedAt(18.6, 24.4, 0.25, { ignoreCircles: true })).toBe(true);
+    expect(built.navGrid.isBlockedAt(18.6, 25.6, 0.25, { ignoreCircles: true })).toBe(true);
 
     const sellTrig = parsed.triggers.find((t) => t.action === 'sell_box');
     expect(sellTrig).toBeDefined();

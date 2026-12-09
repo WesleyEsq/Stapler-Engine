@@ -148,6 +148,8 @@ export class AudioManager {
   private voiceGain: GainNode | null = null;
 
   private readonly decodedBuffers = new Map<string, AudioBuffer>();
+  private readonly rawBufferCache = new Map<string, ArrayBuffer>();
+  private readonly pendingFetches = new Map<string, Promise<ArrayBuffer | null>>();
   private readonly activeSfxNodes = new Map<number, AudioBufferSourceNode>();
   private activeBgmId: string | null = null;
   private activeBgmSource: AudioBufferSourceNode | null = null;
@@ -173,8 +175,8 @@ export class AudioManager {
 
     if (typeof window !== 'undefined') {
       // Capture phase ensures overlays calling stopPropagation() on pointerdown still unlock Web Audio.
-      window.addEventListener('pointerdown', this.unlockHandler, { once: true, capture: true });
-      window.addEventListener('keydown', this.unlockHandler, { once: true, capture: true });
+      window.addEventListener('pointerdown', this.unlockHandler, { capture: true });
+      window.addEventListener('keydown', this.unlockHandler, { capture: true });
     }
   }
 
@@ -190,6 +192,25 @@ export class AudioManager {
     void this.unlock();
   };
 
+  private detachUnlockListeners(): void {
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointerdown', this.unlockHandler, { capture: true });
+      window.removeEventListener('keydown', this.unlockHandler, { capture: true });
+    }
+  }
+
+  /**
+   * Fetches (and decodes if `AudioContext` is running) a track ahead of time
+   * so BGM playback starts without network delay on the first user gesture.
+   */
+  async preloadTrack(trackId: string): Promise<void> {
+    if (!this.tracks[trackId]) return;
+    await this.fetchRawTrackBuffer(trackId);
+    if (this.ctx && this.ctx.state === 'running') {
+      await this.loadBuffer(trackId);
+    }
+  }
+
   async unlock(): Promise<void> {
     this.ensureGraph();
     if (!this.ctx) return;
@@ -200,7 +221,11 @@ export class AudioManager {
         return;
       }
     }
+    if ((this.ctx.state as string) === 'suspended') {
+      return;
+    }
     this.unlocked = true;
+    this.detachUnlockListeners();
     if (this.queuedBgmId) {
       const id = this.queuedBgmId;
       this.queuedBgmId = null;
@@ -322,10 +347,7 @@ export class AudioManager {
   }
 
   dispose(): void {
-    if (typeof window !== 'undefined') {
-      window.removeEventListener('pointerdown', this.unlockHandler, { capture: true });
-      window.removeEventListener('keydown', this.unlockHandler, { capture: true });
-    }
+    this.detachUnlockListeners();
     this.stopBgm();
     this.stopVoice();
     for (const id of Array.from(this.activeSfxNodes.keys())) {
@@ -333,6 +355,8 @@ export class AudioManager {
     }
     this.limiter.clear();
     this.decodedBuffers.clear();
+    this.rawBufferCache.clear();
+    this.pendingFetches.clear();
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;
@@ -374,29 +398,56 @@ export class AudioManager {
     }
   }
 
+  private async fetchRawTrackBuffer(trackId: string): Promise<ArrayBuffer | null> {
+    const cached = this.rawBufferCache.get(trackId);
+    if (cached) return cached;
+
+    const existing = this.pendingFetches.get(trackId);
+    if (existing) return existing;
+
+    const entry = this.tracks[trackId];
+    if (!entry) return null;
+
+    const promise = (async () => {
+      const candidates = resolveAudioCandidateUrls(entry, this.preferredFormat);
+      for (const url of candidates) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const arrayBuf = await res.arrayBuffer();
+          this.rawBufferCache.set(trackId, arrayBuf);
+          return arrayBuf;
+        } catch {
+          // Try fallback format
+        }
+      }
+      return null;
+    })();
+
+    this.pendingFetches.set(trackId, promise);
+    try {
+      return await promise;
+    } finally {
+      this.pendingFetches.delete(trackId);
+    }
+  }
+
   private async loadBuffer(trackId: string): Promise<AudioBuffer | null> {
     const cached = this.decodedBuffers.get(trackId);
     if (cached) return cached;
     if (!this.ctx) return null;
 
-    const entry = this.tracks[trackId];
-    if (!entry) return null;
+    const arrayBuf = await this.fetchRawTrackBuffer(trackId);
+    if (!arrayBuf || !this.ctx) return null;
 
-    const candidates = resolveAudioCandidateUrls(entry, this.preferredFormat);
-
-    for (const url of candidates) {
-      try {
-        const res = await fetch(url);
-        if (!res.ok) continue;
-        const arrayBuf = await res.arrayBuffer();
-        const decoded = await this.ctx.decodeAudioData(arrayBuf);
-        this.decodedBuffers.set(trackId, decoded);
-        return decoded;
-      } catch {
-        // Try fallback format
-      }
+    try {
+      // Pass a copy so decodeAudioData detaching its buffer does not invalidate rawBufferCache.
+      const decoded = await this.ctx.decodeAudioData(arrayBuf.slice(0));
+      this.decodedBuffers.set(trackId, decoded);
+      return decoded;
+    } catch {
+      return null;
     }
-    return null;
   }
 
   private ensureGraph(): void {

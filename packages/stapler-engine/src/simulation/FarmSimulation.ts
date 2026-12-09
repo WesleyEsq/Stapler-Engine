@@ -1,4 +1,5 @@
 import type {
+  ControlMode,
   CropDefinition,
   DaySettlementItem,
   DaySettlementReport,
@@ -8,10 +9,50 @@ import type {
   MarketPriceEntry,
   SimulationConfig,
   SimulationSnapshot,
+  Vec2,
 } from '../types/contracts';
 import { FarmGrid, type FarmPlotMutationReason, type ZoneRectResult } from './FarmGrid';
 import { Inventory } from './Inventory';
 import { MarketBoard } from './MarketBoard';
+
+export const DIRECT_ACTION_TILE_REACH = 2.15;
+export const POINT_AND_CLICK_TILE_REACH = 1.85;
+
+/** Returns the maximum tile-interaction distance (world tiles) for a control mode. */
+export function getTileActionReach(controlMode?: ControlMode): number {
+  return controlMode === 'direct_action'
+    ? DIRECT_ACTION_TILE_REACH
+    : POINT_AND_CLICK_TILE_REACH;
+}
+
+/** Returns true when `(col, row)`'s center `(col + 0.5, row + 0.5)` is within `reach` of `playerPos`. */
+export function isTileWithinReach(
+  col: number,
+  row: number,
+  playerPos: Vec2,
+  reach: number,
+): boolean {
+  return Math.hypot(col + 0.5 - playerPos.x, row + 0.5 - playerPos.z) <= reach;
+}
+
+/**
+ * Determines whether the hover reticle should highlight `(col, row)`.
+ * In `direct_action` mode, only targetable tiles within player reach can be selected.
+ */
+export function canHoverTargetTile(
+  grid: FarmGrid,
+  col: number,
+  row: number,
+  playerPos: Vec2 | null,
+  controlMode?: ControlMode,
+): boolean {
+  const canTargetTile =
+    grid.isFarmable(col, row) || grid.hasWeed(col, row) || grid.hasObstacle(col, row);
+  if (!canTargetTile) return false;
+  if (controlMode !== 'direct_action') return true;
+  if (!playerPos) return false;
+  return isTileWithinReach(col, row, playerPos, getTileActionReach(controlMode));
+}
 
 export type PlotActionReason =
   | FarmPlotMutationReason

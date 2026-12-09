@@ -300,10 +300,14 @@ export class SimulationHudView {
     this.vitalsCardEl.className = 'stapler-sim-vitals';
     this.vitalsCardEl.dataset.testid = 'sim-vitals';
     this.vitalsCardEl.hidden = this.layout === 'classic';
-    if (this.clockPlacement === 'bottom_left_idle') {
+    if (this.isBottomLeftClock()) {
       this.topLeftEl.append(this.vitalsCardEl);
       this.bottomLeftEl.append(this.statusCardEl);
-      this.bottomLeftEl.setAttribute('aria-hidden', 'true');
+      if (this.clockPlacement === 'bottom_left') {
+        this.bottomLeftEl.classList.add('is-idle-visible');
+      } else {
+        this.bottomLeftEl.setAttribute('aria-hidden', 'true');
+      }
     } else {
       this.topLeftEl.append(this.statusCardEl, this.vitalsCardEl);
       this.bottomLeftEl.hidden = true;
@@ -315,7 +319,7 @@ export class SimulationHudView {
     this.leftSidebarEl.hidden =
       this.layout === 'classic' ||
       this.layout === 'bottom_hotbar' ||
-      this.clockPlacement === 'bottom_left_idle';
+      this.isBottomLeftClock();
 
     this.toastEl = document.createElement('div');
     this.toastEl.className = 'stapler-sim-toast';
@@ -394,6 +398,10 @@ export class SimulationHudView {
       this.syncIdleClockVisibility();
       this.closeModals();
     }
+  }
+
+  private isBottomLeftClock(): boolean {
+    return this.clockPlacement === 'bottom_left' || this.clockPlacement === 'bottom_left_idle';
   }
 
   /** Resets the Animal Crossing-style idle clock timer on player movement/actions. */
@@ -772,7 +780,33 @@ export class SimulationHudView {
     clockBtn.onclick = () => this.openCalendarModal();
 
     const mainPlaque = document.createElement('div');
-    if (this.clockPlacement === 'bottom_left_idle') {
+    if (this.clockPlacement === 'bottom_left') {
+      // Simplified always-visible time-only clock plaque (clicking opens the Calendar modal)
+      mainPlaque.className = `stapler-sim-status-main is-simple-clock is-${phaseKind}`;
+
+      const topRow = document.createElement('div');
+      topRow.className = 'stapler-sim-ac-time-row';
+
+      const phaseIcon = document.createElement('span');
+      phaseIcon.className = 'stapler-sim-ac-icon';
+      phaseIcon.innerHTML = renderClockPhaseIconSvg(phaseKind);
+
+      const timeDisplay = document.createElement('div');
+      timeDisplay.className = 'stapler-sim-ac-time';
+      timeDisplay.dataset.testid = 'sim-clock';
+
+      const hmEl = document.createElement('span');
+      hmEl.className = 'stapler-sim-ac-hm';
+      hmEl.textContent = hm;
+
+      const periodEl = document.createElement('span');
+      periodEl.className = 'stapler-sim-ac-period';
+      periodEl.textContent = period;
+
+      timeDisplay.append(hmEl, periodEl);
+      topRow.append(phaseIcon, timeDisplay);
+      clockBtn.append(topRow);
+    } else if (this.clockPlacement === 'bottom_left_idle') {
       mainPlaque.className = `stapler-sim-status-main is-ac-clock is-${phaseKind}`;
 
       const topRow = document.createElement('div');
@@ -897,7 +931,7 @@ export class SimulationHudView {
   private renderLeftSidebar(snap: SimulationHudSnapshot, zoneActive: boolean): void {
     this.leftSidebarEl.innerHTML = '';
     const dockZoneInHotbar =
-      this.layout === 'bottom_hotbar' || this.clockPlacement === 'bottom_left_idle';
+      this.layout === 'bottom_hotbar' || this.isBottomLeftClock();
     if (!snap.zoningEnabled || dockZoneInHotbar) {
       this.leftSidebarEl.hidden = true;
       return;
@@ -1292,7 +1326,7 @@ export class SimulationHudView {
 
     const dockZoneInHotbar =
       snap.zoningEnabled &&
-      (this.layout === 'bottom_hotbar' || this.clockPlacement === 'bottom_left_idle');
+      (this.layout === 'bottom_hotbar' || this.isBottomLeftClock());
     if (dockZoneInHotbar) {
       const zoneBtn = this.buildZoneToggleButton(zoneActive, 'hotbar');
       const leftSep = document.createElement('div');

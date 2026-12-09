@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { FarmGrid } from './FarmGrid';
 import { MarketBoard } from './MarketBoard';
-import { FarmSimulation } from './FarmSimulation';
+import {
+  DIRECT_ACTION_TILE_REACH,
+  FarmSimulation,
+  POINT_AND_CLICK_TILE_REACH,
+  canHoverTargetTile,
+  getTileActionReach,
+  isTileWithinReach,
+} from './FarmSimulation';
 import type { CropDefinition, SimulationConfig } from '../types/contracts';
 
 const TEST_CROPS: Record<string, CropDefinition> = {
@@ -599,5 +606,60 @@ describe('FarmSimulation', () => {
     expect(restored.isTileWalkBlocked(2, 1)).toBe(false);
     expect(restored.isTileWalkBlocked(3, 1)).toBe(true);
     expect(restored.grid.getObstacle(3, 1)?.hp).toBe(20);
+  });
+
+  it('limits hover reticle targetability to player reach in direct_action mode while allowing full-map hover in point_and_click', () => {
+    const sim = new FarmSimulation(
+      createTestSimConfig({
+        enableMonthlyQuota: false,
+        obstaclePalette: ['rock_01'],
+        obstacles: {
+          rock_01: {
+            id: 'rock_01',
+            nameKey: 'obs_rock',
+            modelUrl: '/assets/models/rock_01.glb',
+            maxHp: 40,
+            damagePerHit: 10,
+            staminaCost: 3,
+            requiredTool: 'pickaxe',
+          },
+        },
+      }),
+    );
+
+    const farmable = new Uint8Array(100);
+    farmable[2 * 10 + 2] = 1;
+    sim.bindFarmableGrid(10, 10, farmable);
+
+    const weeds = new Uint8Array(100);
+    weeds[8 * 10 + 8] = 1;
+    sim.bindInitialWeeds(10, 10, weeds);
+
+    const obstacles = new Uint8Array(100);
+    obstacles[2 * 10 + 3] = 1;
+    sim.bindInitialObstacles(10, 10, obstacles);
+
+    const playerPos = { x: 2.5, z: 2.5 };
+
+    expect(getTileActionReach('direct_action')).toBe(DIRECT_ACTION_TILE_REACH);
+    expect(getTileActionReach('point_and_click')).toBe(POINT_AND_CLICK_TILE_REACH);
+
+    // Within reach in direct_action (own tile & adjacent obstacle)
+    expect(isTileWithinReach(2, 2, playerPos, DIRECT_ACTION_TILE_REACH)).toBe(true);
+    expect(canHoverTargetTile(sim.grid, 2, 2, playerPos, 'direct_action')).toBe(true);
+    expect(canHoverTargetTile(sim.grid, 3, 2, playerPos, 'direct_action')).toBe(true);
+
+    // Out of reach in direct_action (far-away weed cannot be highlighted)
+    expect(isTileWithinReach(8, 8, playerPos, DIRECT_ACTION_TILE_REACH)).toBe(false);
+    expect(canHoverTargetTile(sim.grid, 8, 8, playerPos, 'direct_action')).toBe(false);
+
+    // Non-targetable empty grass tile within reach cannot be highlighted either
+    expect(canHoverTargetTile(sim.grid, 2, 3, playerPos, 'direct_action')).toBe(false);
+
+    // In point_and_click mode, far-away targetable tiles remain hoverable (click walks to them)
+    expect(canHoverTargetTile(sim.grid, 8, 8, playerPos, 'point_and_click')).toBe(true);
+
+    // Missing player position blocks direct_action hover safely
+    expect(canHoverTargetTile(sim.grid, 2, 2, null, 'direct_action')).toBe(false);
   });
 });

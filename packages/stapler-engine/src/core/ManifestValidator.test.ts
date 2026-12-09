@@ -173,7 +173,7 @@ describe('validateGameManifest', () => {
       pixelArtUi: true,
       pauseMenuLayout: 'hierarchical',
       simHudLayout: 'bottom_hotbar',
-      simHudClockPlacement: 'bottom_left_idle',
+      simHudClockPlacement: 'bottom_left',
       simHudIdleClockDelaySec: 1.5,
       simHudShowBarValues: false,
       simHudUtilityDock: false,
@@ -206,12 +206,15 @@ describe('validateGameManifest', () => {
       sceneEnvironmentId: 'room',
       cameraFocus: [5, 5],
       titleKey: 'title_game',
+      pressToStart: true,
+      pressToStartKey: 'title_press_start',
       bgmId: 'bgm_pause',
       credits: [{ categoryKey: 'cat_art', roleKey: 'role_art', name: 'Artist' }],
     };
     const validatedTitled = validateGameManifest(titledManifest);
     expect(validatedTitled.controlMode).toBe('direct_action');
     expect(validatedTitled.titleScreen?.backdrop).toBe('scene');
+    expect(validatedTitled.titleScreen?.pressToStart).toBe(true);
     expect(validatedTitled.uiTheme?.pauseMenuLayout).toBe('hierarchical');
     expect(validatedTitled.uiTheme?.sprites?.panel?.url).toBe('/assets/ui/panel.png');
 
@@ -229,6 +232,10 @@ describe('validateGameManifest', () => {
     const badTitleEnv = structuredClone(titledManifest) as Record<string, unknown>;
     (badTitleEnv.titleScreen as Record<string, unknown>).sceneEnvironmentId = 'missing_env';
     expect(() => validateGameManifest(badTitleEnv)).toThrow(/sceneEnvironmentId/);
+
+    const badPressToStart = structuredClone(titledManifest) as Record<string, unknown>;
+    (badPressToStart.titleScreen as Record<string, unknown>).pressToStart = 'yes';
+    expect(() => validateGameManifest(badPressToStart)).toThrow(/pressToStart/);
 
     const badPauseLayout = structuredClone(titledManifest) as Record<string, unknown>;
     (badPauseLayout.uiTheme as Record<string, unknown>).pauseMenuLayout = 'radial';
@@ -316,5 +323,32 @@ describe('validateGameManifest', () => {
     const badPaletteManifest = structuredClone(obsManifest) as Record<string, unknown>;
     (badPaletteManifest.simulation as Record<string, unknown>).obstaclePalette = ['missing_rock'];
     expect(() => validateGameManifest(badPaletteManifest)).toThrow(/missing_rock/);
+
+    // Optional boot splash sequence validation
+    const splashManifest = structuredClone(obsManifest) as Record<string, unknown>;
+    splashManifest.splash = {
+      slides: [
+        { logoUrl: '/assets/ui/stapler.svg', title: 'Stapler Engine', durationSec: 1.5 },
+        { title: 'Studio Name' },
+      ],
+      requireClickToContinue: true,
+      promptText: 'Click or press any key to continue',
+      exitTransition: 'slide_up',
+      exitDurationMs: 520,
+      skippable: true,
+    };
+    expect(validateGameManifest(splashManifest).splash?.slides).toHaveLength(2);
+
+    const emptySlides = structuredClone(splashManifest) as Record<string, unknown>;
+    (emptySlides.splash as Record<string, unknown>).slides = [];
+    expect(() => validateGameManifest(emptySlides)).toThrow(/splash\.slides/);
+
+    const emptySlideContent = structuredClone(splashManifest) as Record<string, unknown>;
+    (emptySlideContent.splash as Record<string, unknown>).slides = [{ backgroundColor: '#000' }];
+    expect(() => validateGameManifest(emptySlideContent)).toThrow(/logoUrl, title, or titleKey/);
+
+    const badExitTransition = structuredClone(splashManifest) as Record<string, unknown>;
+    (badExitTransition.splash as Record<string, unknown>).exitTransition = 'spin';
+    expect(() => validateGameManifest(badExitTransition)).toThrow(/exitTransition/);
   });
 });

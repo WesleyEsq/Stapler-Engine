@@ -11390,6 +11390,8 @@
         0,
         0,
         0,
+        1,
+        6,
         0,
         0,
         0,
@@ -11398,6 +11400,7 @@
         0,
         0,
         0,
+        2,
         0,
         0,
         0,
@@ -11405,6 +11408,7 @@
         0,
         0,
         0,
+        5,
         0,
         0,
         0,
@@ -11412,6 +11416,7 @@
         0,
         0,
         0,
+        1,
         0,
         0,
         0,
@@ -11456,12 +11461,7 @@
         0,
         0,
         0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
+        2,
         0,
         0,
         0,
@@ -11930,7 +11930,7 @@
         0,
         0,
         0,
-        0,
+        1,
         0,
         0,
         0,
@@ -12222,7 +12222,7 @@
         0,
         0,
         0,
-        0,
+        3,
         0,
         0,
         0,
@@ -12249,7 +12249,7 @@
         0,
         0,
         0,
-        0,
+        2,
         0,
         0,
         0,
@@ -12440,7 +12440,7 @@
         0,
         5,
         0,
-        0,
+        6,
         0,
         0,
         0,
@@ -12606,7 +12606,7 @@
         0,
         0,
         0,
-        0,
+        2,
         0,
         2,
         0,
@@ -12633,7 +12633,7 @@
         0,
         0,
         0,
-        0,
+        3,
         0,
         0,
         0,
@@ -15271,12 +15271,12 @@
         0,
         0,
         0,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
         1,
         1,
         1,
@@ -15527,12 +15527,12 @@
         0,
         0,
         0,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
         1,
         1,
         1,
@@ -15591,12 +15591,12 @@
         0,
         0,
         0,
-        1,
-        1,
-        1,
-        1,
-        1,
-        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
         1,
         1,
         1,
@@ -16927,6 +16927,88 @@
               "name": "modelUrl",
               "type": "string",
               "value": "/assets/models/trail_signpost.glb"
+            },
+            {
+              "name": "scale",
+              "type": "float",
+              "value": 1
+            },
+            {
+              "name": "rotationY",
+              "type": "float",
+              "value": 0
+            },
+            {
+              "name": "castShadow",
+              "type": "bool",
+              "value": true
+            },
+            {
+              "name": "receiveShadow",
+              "type": "bool",
+              "value": true
+            },
+            {
+              "name": "blocksMovement",
+              "type": "bool",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": 270,
+          "name": "barn_hay_bale",
+          "type": "prop_glb",
+          "x": 582.4,
+          "y": 768,
+          "width": 25.6,
+          "height": 25.6,
+          "properties": [
+            {
+              "name": "modelUrl",
+              "type": "string",
+              "value": "/assets/models/hay_bale.glb"
+            },
+            {
+              "name": "scale",
+              "type": "float",
+              "value": 1
+            },
+            {
+              "name": "rotationY",
+              "type": "float",
+              "value": 0.25
+            },
+            {
+              "name": "castShadow",
+              "type": "bool",
+              "value": true
+            },
+            {
+              "name": "receiveShadow",
+              "type": "bool",
+              "value": true
+            },
+            {
+              "name": "blocksMovement",
+              "type": "bool",
+              "value": true
+            }
+          ]
+        },
+        {
+          "id": 271,
+          "name": "barn_compost_bin",
+          "type": "prop_glb",
+          "x": 579.2,
+          "y": 803.2,
+          "width": 32,
+          "height": 32,
+          "properties": [
+            {
+              "name": "modelUrl",
+              "type": "string",
+              "value": "/assets/models/compost_bin.glb"
             },
             {
               "name": "scale",
@@ -21808,466 +21890,6 @@
               "name": "rotationY",
               "type": "float",
               "value": 1.35
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 114,
-          "name": "forest_accent_0",
-          "type": "prop_glb",
-          "x": 582.4,
-          "y": 691.2,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/bush_01.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 1.05
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 1.86
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 115,
-          "name": "forest_accent_1",
-          "type": "prop_glb",
-          "x": 800,
-          "y": 710.4,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/bush_02.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 0.9
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 5.13
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 116,
-          "name": "forest_accent_2",
-          "type": "prop_glb",
-          "x": 912,
-          "y": 668.8,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/bush_02.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 1
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 0.8
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 117,
-          "name": "forest_accent_3",
-          "type": "prop_glb",
-          "x": 1164.8,
-          "y": 665.6,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/rock_boulder_01.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 0.72
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 4.71
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 118,
-          "name": "forest_accent_4",
-          "type": "prop_glb",
-          "x": 1433.6,
-          "y": 688,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/bush_01.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 1.1
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 6.26
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 119,
-          "name": "forest_accent_5",
-          "type": "prop_glb",
-          "x": 572.8,
-          "y": 1100.8,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/tree_stump_01.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 0.9
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 5.35
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 120,
-          "name": "forest_accent_6",
-          "type": "prop_glb",
-          "x": 569.6,
-          "y": 1296,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/bush_02.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 1
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 1.02
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 121,
-          "name": "forest_accent_7",
-          "type": "prop_glb",
-          "x": 1446.4,
-          "y": 1107.2,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/bush_02.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 1.05
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 5.59
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 122,
-          "name": "forest_accent_8",
-          "type": "prop_glb",
-          "x": 1452.8,
-          "y": 1286.4,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/tree_stump_01.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 0.85
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 2.36
-            },
-            {
-              "name": "castShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "receiveShadow",
-              "type": "bool",
-              "value": true
-            },
-            {
-              "name": "blocksMovement",
-              "type": "bool",
-              "value": false
-            },
-            {
-              "name": "collider",
-              "type": "string",
-              "value": "none"
-            }
-          ]
-        },
-        {
-          "id": 123,
-          "name": "forest_accent_9",
-          "type": "prop_glb",
-          "x": 1478.4,
-          "y": 928,
-          "width": 0,
-          "height": 0,
-          "properties": [
-            {
-              "name": "modelUrl",
-              "type": "string",
-              "value": "/assets/models/bush_01.glb"
-            },
-            {
-              "name": "scale",
-              "type": "float",
-              "value": 1
-            },
-            {
-              "name": "rotationY",
-              "type": "float",
-              "value": 2.12
             },
             {
               "name": "castShadow",
@@ -28781,7 +28403,7 @@
           "id": 265,
           "name": "forest_tree_247",
           "type": "prop_glb",
-          "x": 1962.0,
+          "x": 1962,
           "y": 1234.22,
           "width": 0,
           "height": 0,
@@ -29016,7 +28638,7 @@
     }
   ],
   "nextlayerid": 7,
-  "nextobjectid": 270,
+  "nextobjectid": 272,
   "orientation": "orthogonal",
   "properties": [
     {

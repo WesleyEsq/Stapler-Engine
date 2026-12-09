@@ -37,6 +37,7 @@ function createHarness(
   options: {
     controlMode?: 'point_and_click' | 'direct_action';
     onFloorClick?: (tile: { col: number; row: number; x: number; z: number }) => boolean;
+    onFloorHover?: (tile: { col: number; row: number; x: number; z: number } | null) => void;
   } = {},
 ) {
   const fakeWindow = new FakeEventTarget();
@@ -89,6 +90,7 @@ function createHarness(
     controlMode: options.controlMode,
     onPathChanged,
     onNearestChanged,
+    onFloorHover: options.onFloorHover,
     onFloorClick: options.onFloorClick,
   });
 
@@ -248,5 +250,38 @@ describe('MovementController', () => {
     expect(h.onTriggerFired).toHaveBeenCalledWith(expect.objectContaining({ id: 'sell_box' }));
 
     h.controller.dispose();
+  });
+
+  it('refreshes floor hover when player/camera moves and clears hover on pointerleave or disable', () => {
+    const onFloorHover = vi.fn();
+    const h = createHarness({ controlMode: 'direct_action', onFloorHover });
+
+    h.fakeDom.dispatch('pointermove', { clientX: 400, clientY: 300 });
+    expect(onFloorHover).toHaveBeenCalledTimes(1);
+    expect(onFloorHover).toHaveBeenLastCalledWith(
+      expect.objectContaining({ col: 5, row: 5 }),
+    );
+
+    // No movement -> refreshHoverIfMoved is a no-op
+    h.controller.refreshHoverIfMoved();
+    expect(onFloorHover).toHaveBeenCalledTimes(1);
+
+    // Player moves -> refreshHoverIfMoved re-evaluates hover under the stationary pointer
+    h.sprite.setPosition(4.5, 5);
+    h.controller.refreshHoverIfMoved();
+    expect(onFloorHover).toHaveBeenCalledTimes(2);
+
+    // Disabling controller clears active hover
+    h.controller.setEnabled(false);
+    expect(onFloorHover).toHaveBeenLastCalledWith(null);
+
+    // Re-enabling and hovering then leaving clears active hover
+    h.controller.setEnabled(true);
+    h.fakeDom.dispatch('pointermove', { clientX: 400, clientY: 300 });
+    h.fakeDom.dispatch('pointerleave', {});
+    expect(onFloorHover).toHaveBeenLastCalledWith(null);
+
+    h.controller.dispose();
+    expect(h.fakeDom.listeners.get('pointerleave')?.size ?? 0).toBe(0);
   });
 });

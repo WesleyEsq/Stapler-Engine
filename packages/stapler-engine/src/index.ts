@@ -16,7 +16,7 @@ export { EngineApp } from './core/EngineApp';
 export type { EngineFrameStats, EngineAppOptions } from './core/EngineApp';
 export { ManifestValidationError, validateGameManifest } from './core/ManifestValidator';
 
-export { ViewportManager } from './render/ViewportManager';
+export { ViewportManager, attachViewportDragGuard } from './render/ViewportManager';
 export type { ViewportOptions } from './render/ViewportManager';
 export {
   SvgTextureLoader,
@@ -97,8 +97,12 @@ export { DialogueView } from './ui/DialogueView';
 export type { DialogueViewOptions } from './ui/DialogueView';
 export { PauseMenuView } from './ui/PauseMenuView';
 export type { PauseMenuCallbacks, PauseMenuViewOptions } from './ui/PauseMenuView';
-export { TitleScreenView } from './ui/TitleScreenView';
+export { TitleScreenView, isPressToStartKeyCode } from './ui/TitleScreenView';
 export type { TitleScreenCallbacks, TitleScreenViewOptions, TitleSubView } from './ui/TitleScreenView';
+export { SplashSequencer } from './ui/SplashSequencer';
+export type { SplashPhase, SplashInputResult } from './ui/SplashSequencer';
+export { SplashView } from './ui/SplashView';
+export type { SplashViewOptions } from './ui/SplashView';
 export { LoadingView } from './ui/LoadingView';
 export { SimulationHudView } from './ui/SimulationHudView';
 export type { SimulationHudCallbacks, SimulationHudViewOptions } from './ui/SimulationHudView';
@@ -109,7 +113,14 @@ export type { InventoryAddResult, InventoryOptions } from './simulation/Inventor
 export { FarmGrid, plotKey } from './simulation/FarmGrid';
 export type { FarmPlotMutationReason, FarmPlotMutationResult, ZoneRectResult } from './simulation/FarmGrid';
 export { MarketBoard } from './simulation/MarketBoard';
-export { FarmSimulation } from './simulation/FarmSimulation';
+export {
+  FarmSimulation,
+  DIRECT_ACTION_TILE_REACH,
+  POINT_AND_CLICK_TILE_REACH,
+  getTileActionReach,
+  isTileWithinReach,
+  canHoverTargetTile,
+} from './simulation/FarmSimulation';
 export type { PlotActionReason, PlotActionResult, PurchaseResult } from './simulation/FarmSimulation';
 export { FarmGridRenderer } from './render/FarmGridRenderer';
 export type { FarmGridRendererOptions } from './render/FarmGridRenderer';

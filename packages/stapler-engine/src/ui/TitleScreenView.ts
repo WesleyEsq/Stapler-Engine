@@ -2,9 +2,32 @@ import type { SaveSlotData, TitleScreenConfig, UserSettings } from '../types/con
 import type { I18nStore } from '../dialogue/I18nStore';
 import { renderSaveSlotList, renderSettingsPanel } from './MenuSubviews';
 
-export type TitleSubView = 'root' | 'load' | 'settings' | 'credits';
+export type TitleSubView = 'press_start' | 'root' | 'load' | 'settings' | 'credits';
+
+const MODIFIER_KEY_CODES = new Set([
+  'ShiftLeft',
+  'ShiftRight',
+  'ControlLeft',
+  'ControlRight',
+  'AltLeft',
+  'AltRight',
+  'MetaLeft',
+  'MetaRight',
+  'CapsLock',
+  'NumLock',
+  'ScrollLock',
+  'ContextMenu',
+  'Fn',
+  'FnLock',
+]);
+
+/** Returns `true` when `code` represents a non-modifier key valid for press-to-start activation. */
+export function isPressToStartKeyCode(code: string): boolean {
+  return code.length > 0 && !MODIFIER_KEY_CODES.has(code);
+}
 
 export interface TitleScreenCallbacks {
+  onPressStart?: () => void;
   onContinue: () => Promise<void>;
   onNewGame: () => Promise<void>;
   onLoadSlot: (slotId: number | 'autosave') => Promise<void>;
@@ -42,10 +65,12 @@ export class TitleScreenView {
   private readonly headingEl: HTMLHeadingElement | null = null;
   private readonly subtitleEl: HTMLDivElement | null = null;
   private readonly panelEl: HTMLDivElement;
+  private readonly pressStartEl: HTMLButtonElement;
   private readonly footerEl: HTMLDivElement | null = null;
   private currentSettings: UserSettings | null = null;
   private currentSaves = new Map<number | 'autosave', SaveSlotData>();
   private activeView: TitleSubView = 'root';
+  private revealRootFromPressStart = false;
   private focusedIndex = 0;
   private rootButtons: HTMLButtonElement[] = [];
 
@@ -73,6 +98,7 @@ export class TitleScreenView {
       img.className = 'stapler-title-bg-img';
       img.src = options.config.imageUrl;
       img.alt = '';
+      img.draggable = false;
       img.style.objectFit = options.config.imageFit === 'contain' ? 'contain' : 'cover';
       this.backdropEl.appendChild(img);
     }
@@ -87,6 +113,7 @@ export class TitleScreenView {
       logo.className = `stapler-title-logo ${this.config.logoPixelArt ? 'is-pixel-art' : ''}`.trim();
       logo.src = this.config.logoUrl;
       logo.alt = '';
+      logo.draggable = false;
       this.logoImgEl = logo;
       this.heroEl.appendChild(logo);
     } else {
@@ -109,7 +136,19 @@ export class TitleScreenView {
     this.panelEl = document.createElement('div');
     this.panelEl.className = 'stapler-title-panel is-root';
 
-    this.contentEl.append(this.heroEl, this.panelEl);
+    this.pressStartEl = document.createElement('button');
+    this.pressStartEl.type = 'button';
+    this.pressStartEl.className = 'stapler-title-press-start';
+    this.pressStartEl.dataset.testid = 'title-press-start';
+    this.pressStartEl.hidden = true;
+    this.pressStartEl.onclick = (e) => {
+      e.stopPropagation();
+      if (this.activeView === 'press_start') {
+        this.triggerPressStart();
+      }
+    };
+
+    this.contentEl.append(this.heroEl, this.panelEl, this.pressStartEl);
 
     if (this.config.versionText) {
       const footer = document.createElement('div');
@@ -124,13 +163,22 @@ export class TitleScreenView {
 
     this.element.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
+      if (this.activeView === 'press_start') {
+        this.triggerPressStart();
+      }
     });
   }
 
-  open(settings: UserSettings, saves: Map<number | 'autosave', SaveSlotData>): void {
+  open(
+    settings: UserSettings,
+    saves: Map<number | 'autosave', SaveSlotData>,
+    options: { skipPressStart?: boolean } = {},
+  ): void {
     this.currentSettings = { ...settings };
     this.currentSaves = new Map(saves);
-    this.activeView = 'root';
+    this.activeView =
+      this.config.pressToStart && !options.skipPressStart ? 'press_start' : 'root';
+    this.revealRootFromPressStart = false;
     this.focusedIndex = 0;
     this.element.hidden = false;
     this.render();
@@ -146,15 +194,20 @@ export class TitleScreenView {
   close(): void {
     this.element.hidden = true;
     this.activeView = 'root';
+    this.revealRootFromPressStart = false;
   }
 
   isOpen(): boolean {
     return !this.element.hidden;
   }
 
+  isAwaitingPressStart(): boolean {
+    return this.isOpen() && this.activeView === 'press_start';
+  }
+
   /** Steps back from a Level 2 submenu to the Title root menu. Returns `true` if handled. */
   handleBack(): boolean {
-    if (this.activeView !== 'root') {
+    if (this.activeView !== 'root' && this.activeView !== 'press_start') {
       this.activeView = 'root';
       this.render();
       return true;
@@ -165,6 +218,14 @@ export class TitleScreenView {
   /** Handles keyboard navigation (`ArrowUp/Down`, `W/S`, `Enter/Space`, `Escape`) while on Title Screen. */
   handleKeyDown(code: string): boolean {
     if (!this.isOpen()) return false;
+
+    if (this.activeView === 'press_start') {
+      if (isPressToStartKeyCode(code)) {
+        this.triggerPressStart();
+        return true;
+      }
+      return false;
+    }
 
     if (code === 'Escape') {
       return this.handleBack();
@@ -192,11 +253,22 @@ export class TitleScreenView {
     return false;
   }
 
+  private triggerPressStart(): void {
+    if (this.activeView !== 'press_start') return;
+    this.callbacks.onPressStart?.();
+    this.activeView = 'root';
+    this.revealRootFromPressStart = true;
+    this.focusedIndex = 0;
+    this.render();
+  }
+
   render(): void {
     if (!this.currentSettings) return;
     const t = (key: string, fallback: string): string => this.i18n.getUi(key, fallback);
-    const isSub = this.activeView !== 'root';
+    const isPressStart = this.activeView === 'press_start';
+    const isSub = this.activeView !== 'root' && !isPressStart;
 
+    this.element.classList.toggle('is-press-start', isPressStart);
     this.contentEl.classList.toggle('is-subview', isSub);
     this.rootButtons = [];
 
@@ -216,7 +288,23 @@ export class TitleScreenView {
     }
 
     const panel = this.panelEl;
-    panel.className = `stapler-title-panel ${isSub ? 'is-subview' : 'is-root'}`;
+    const reveal = this.revealRootFromPressStart;
+    this.revealRootFromPressStart = false;
+
+    if (isPressStart) {
+      panel.hidden = true;
+      panel.innerHTML = '';
+      this.pressStartEl.textContent = t(
+        this.config.pressToStartKey ?? 'title_press_start',
+        'Click or Press Any Key to Start',
+      );
+      this.pressStartEl.hidden = false;
+      return;
+    }
+
+    this.pressStartEl.hidden = true;
+    panel.hidden = false;
+    panel.className = `stapler-title-panel ${isSub ? 'is-subview' : 'is-root'} ${reveal ? 'is-revealing' : ''}`.trim();
     panel.innerHTML = '';
 
     if (this.activeView === 'root') {

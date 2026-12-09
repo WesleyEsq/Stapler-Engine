@@ -1,6 +1,7 @@
 import type {
   CgAssetSpec,
   EngineMode,
+  SplashConfig,
   TitleScreenConfig,
   UiFontFaceConfig,
   UiNineSliceSpec,
@@ -16,6 +17,7 @@ import {
   type SimulationHudCallbacks,
 } from './SimulationHudView';
 import { TitleScreenView, type TitleScreenCallbacks } from './TitleScreenView';
+import { SplashView } from './SplashView';
 
 export interface UIOverlayOptions {
   container: HTMLElement;
@@ -28,6 +30,11 @@ export interface UIOverlayOptions {
   titleScreen?: {
     config: TitleScreenConfig;
     callbacks: TitleScreenCallbacks;
+  };
+  splash?: {
+    config: SplashConfig;
+    onUnlockRequested?: () => void;
+    onCompleted?: () => void;
   };
   devHud?: {
     title?: string;
@@ -52,6 +59,7 @@ export class UIOverlay {
   readonly devHud: DevHudView | null;
   readonly simulationHud: SimulationHudView | null;
   readonly titleScreen: TitleScreenView | null;
+  readonly splash: SplashView | null;
   readonly dialogue: DialogueView;
   readonly pauseMenu: PauseMenuView;
   readonly loading: LoadingView;
@@ -133,6 +141,16 @@ export class UIOverlay {
       : null;
 
     this.loading = new LoadingView(this.root);
+
+    this.splash = options.splash
+      ? new SplashView({
+          parent: this.root,
+          i18n: options.i18n,
+          config: options.splash.config,
+          onUnlockRequested: options.splash.onUnlockRequested,
+          onCompleted: options.splash.onCompleted,
+        })
+      : null;
   }
 
   applyTheme(theme: UiThemeConfig): void {
@@ -299,6 +317,20 @@ function ensureDefaultStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_TAG_ID;
   style.textContent = `
+.stapler-ui-root,
+.stapler-ui-root * {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+}
+
+.stapler-ui-root input:not([type='range']),
+.stapler-ui-root textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .stapler-ui-root {
   position: absolute;
   inset: 0;
@@ -778,10 +810,15 @@ function ensureDefaultStyles(): void {
   transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.stapler-sim-bottom-left.is-idle-visible {
+.stapler-sim-bottom-left.is-idle-visible,
+.stapler-sim-hud.is-clock-bottom_left .stapler-sim-bottom-left {
   opacity: 1;
   transform: translateY(0) scale(1);
   pointer-events: auto;
+}
+
+.stapler-sim-hud.is-clock-bottom_left .stapler-sim-bottom-left {
+  transition: none;
 }
 
 .stapler-sim-bottom-left:not(.is-idle-visible) .stapler-sim-status-main,
@@ -1237,6 +1274,59 @@ function ensureDefaultStyles(): void {
   justify-content: center;
 }
 
+.stapler-title-overlay.is-press-start {
+  cursor: pointer;
+}
+
+.stapler-title-press-start {
+  margin-block: auto;
+  padding: clamp(10px, 1.4vh, 14px) clamp(20px, 2.8vw, 32px);
+  border-radius: 999px;
+  border: 2px solid rgba(255, 240, 200, 0.52);
+  background: rgba(24, 17, 11, 0.72);
+  color: #fff6dc;
+  font-family: var(--stapler-title-font, inherit);
+  font-size: clamp(0.96rem, 1.5vw, 1.18rem);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.75);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  animation: staplerPressStartPulse 1.9s ease-in-out infinite;
+}
+
+.stapler-ui-root[data-pixel-art='true'] .stapler-title-press-start {
+  border-radius: 0;
+  border-width: 3px;
+  border-color: #90625d;
+  background: rgba(59, 36, 22, 0.88);
+  color: #fff3d2;
+  box-shadow: 0 6px 0 rgba(24, 14, 8, 0.48);
+}
+
+@keyframes staplerPressStartPulse {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.03);
+  }
+}
+
+@keyframes staplerTitlePanelReveal {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .stapler-title-backdrop {
   position: absolute;
   inset: 0;
@@ -1377,6 +1467,10 @@ function ensureDefaultStyles(): void {
   max-height: 100%;
 }
 
+.stapler-title-panel.is-revealing {
+  animation: staplerTitlePanelReveal 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .stapler-title-panel .stapler-audio-control input[type='range'] {
   width: clamp(82px, 11vw, 124px);
 }
@@ -1498,7 +1592,18 @@ function ensureDefaultStyles(): void {
   box-sizing: border-box;
 }
 
-.stapler-sim-status-main.is-ac-clock .stapler-sim-clock-btn {
+.stapler-sim-status-main.is-simple-clock {
+  padding: 6px 12px;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.stapler-sim-status-main.is-ac-clock .stapler-sim-clock-btn,
+.stapler-sim-status-main.is-simple-clock .stapler-sim-clock-btn {
   gap: 3px;
 }
 
@@ -2744,6 +2849,15 @@ function ensureDefaultStyles(): void {
   filter: drop-shadow(0 4px 0 rgba(34, 20, 12, 0.36));
 }
 
+.stapler-ui-root[data-sprite-panel='true'] .stapler-sim-status-main.is-simple-clock {
+  border-width: 8px;
+  border-image-width: 8px;
+  padding: 5px 12px;
+  min-width: 0;
+  min-height: 0;
+  filter: drop-shadow(0 4px 0 rgba(34, 20, 12, 0.36));
+}
+
 .stapler-ui-root[data-sprite-card='true'] .stapler-sim-gold-tray {
   background: transparent;
   border-style: solid;
@@ -3113,6 +3227,165 @@ function ensureDefaultStyles(): void {
   border-radius: 0;
   box-shadow: inset 0 2px 0 #a6cf6b;
   cursor: pointer;
+}
+
+/* --- Boot Splash Overlay --- */
+.stapler-splash-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #000000;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  cursor: default;
+  overflow: hidden;
+  transition:
+    transform var(--stapler-splash-exit-ms, 520ms) cubic-bezier(0.22, 1, 0.36, 1),
+    opacity var(--stapler-splash-exit-ms, 520ms) ease;
+}
+
+.stapler-splash-overlay.is-interactive {
+  cursor: pointer;
+}
+
+.stapler-splash-overlay.is-exit-slide_up.is-exiting {
+  transform: translateY(-100%);
+  pointer-events: none;
+}
+
+.stapler-splash-overlay.is-exit-fade.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.stapler-splash-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 24px 32px;
+  text-align: center;
+}
+
+.stapler-splash-card.is-layout-horizontal {
+  flex-direction: row;
+  align-items: center;
+  gap: clamp(20px, 3vw, 38px);
+  text-align: left;
+}
+
+.stapler-splash-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.stapler-splash-card.is-entering {
+  animation: staplerSplashFadeIn 420ms ease both;
+}
+
+.stapler-splash-logo {
+  width: auto;
+  max-width: min(260px, 46vw);
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.stapler-splash-title {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: clamp(1.35rem, 2.4vw, 2rem);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.stapler-splash-card.is-layout-horizontal .stapler-splash-title {
+  font-size: clamp(4.2rem, min(10vw, 15vh), 7.6rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 0.94;
+}
+
+.stapler-splash-subtitle {
+  margin: 0;
+  font-size: clamp(0.88rem, 1.3vw, 1.05rem);
+  font-weight: 400;
+  color: var(--stapler-splash-accent, #ff8430);
+}
+
+.stapler-splash-card.is-layout-horizontal .stapler-splash-subtitle {
+  margin-top: clamp(8px, 1.3vh, 14px);
+  font-size: clamp(1.25rem, min(2.6vw, 3.6vh), 2.05rem);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+}
+
+.stapler-splash-prompt {
+  position: absolute;
+  bottom: clamp(24px, 5.5vh, 46px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.96rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  opacity: 0.72;
+}
+
+.stapler-splash-prompt.is-loading {
+  opacity: 0.65;
+}
+
+.stapler-splash-prompt.is-ready {
+  animation: staplerSplashPulse 1.8s ease-in-out infinite;
+}
+
+.stapler-splash-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.22);
+  border-top-color: var(--stapler-splash-accent, #ff8430);
+  animation: staplerSplashSpin 0.85s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes staplerSplashSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes staplerSplashFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes staplerSplashPulse {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 0.95;
+  }
 }
 `;
   document.head.appendChild(style);

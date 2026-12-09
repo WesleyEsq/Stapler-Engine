@@ -29,7 +29,12 @@ import { PropLoader } from '../render/PropLoader';
 import { SvgTextureLoader } from '../render/SvgTextureLoader';
 import { ViewportManager } from '../render/ViewportManager';
 import { FarmGridRenderer } from '../render/FarmGridRenderer';
-import { FarmSimulation } from '../simulation/FarmSimulation';
+import {
+  FarmSimulation,
+  canHoverTargetTile,
+  getTileActionReach,
+  isTileWithinReach,
+} from '../simulation/FarmSimulation';
 import { UIOverlay } from '../ui/UIOverlay';
 import type { InteractableTarget, TriggerFiredEvent } from '../navigation/InteractionSystem';
 
@@ -246,11 +251,22 @@ export class EngineApp {
         ? {
             config: this.manifest.titleScreen,
             callbacks: {
+              onPressStart: () => {
+                void this.audio.unlock();
+              },
               onContinue: () => this.continueMostRecentSave(),
               onNewGame: () => this.startNewGame(),
               onLoadSlot: (slotId) => this.loadFromSlot(slotId),
               onEraseSlot: (slotId) => this.eraseSlot(slotId),
               onSettingsChanged: (next) => this.updateSettings(next),
+            },
+          }
+        : undefined,
+      splash: this.manifest.splash
+        ? {
+            config: this.manifest.splash,
+            onUnlockRequested: () => {
+              void this.audio.unlock();
             },
           }
         : undefined,
@@ -446,20 +462,37 @@ export class EngineApp {
       passive: true,
     });
 
-    // 5. Enter Title Screen (if configured) or initial environment, then start main loop
-    if (this.manifest.titleScreen) {
-      await this.enterTitleScreen();
-    } else {
-      await this.transitionToEnvironment(this.manifest.initialEnvironmentId, {
-        spawnId: this.manifest.initialSpawnId,
-      });
+    // 5. Show optional boot splash while preloading title BGM & initial scene
+    if (this.ui.splash) {
+      this.ui.splash.open();
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.tick);
     }
 
-    this.lastTime = performance.now();
-    this.rafId = requestAnimationFrame(this.tick);
+    const preloadBgmPromise = this.manifest.titleScreen?.bgmId
+      ? this.audio.preloadTrack(this.manifest.titleScreen.bgmId)
+      : Promise.resolve();
+
+    if (this.manifest.titleScreen) {
+      await Promise.all([this.enterTitleScreen(), preloadBgmPromise]);
+    } else {
+      await Promise.all([
+        this.transitionToEnvironment(this.manifest.initialEnvironmentId, {
+          spawnId: this.manifest.initialSpawnId,
+        }),
+        preloadBgmPromise,
+      ]);
+    }
+
+    this.ui.splash?.setReady(true);
+
+    if (this.rafId === null) {
+      this.lastTime = performance.now();
+      this.rafId = requestAnimationFrame(this.tick);
+    }
   }
 
-  async enterTitleScreen(): Promise<void> {
+  async enterTitleScreen(options: { skipPressStart?: boolean } = {}): Promise<void> {
     const titleCfg = this.manifest.titleScreen;
     if (!titleCfg || !this.ui || !this.sceneManager) return;
 
@@ -507,7 +540,9 @@ export class EngineApp {
       void this.audio.playBgm(titleCfg.bgmId, 0.35);
     }
     const saves = await this.saves.listSaves();
-    this.ui.titleScreen?.open(this.settings, saves);
+    this.ui.titleScreen?.open(this.settings, saves, {
+      skipPressStart: options.skipPressStart,
+    });
   }
 
   async startNewGame(): Promise<void> {
@@ -543,7 +578,7 @@ export class EngineApp {
 
   async returnToTitle(): Promise<void> {
     if (this.manifest.titleScreen) {
-      await this.enterTitleScreen();
+      await this.enterTitleScreen({ skipPressStart: true });
     } else {
       this.ui?.pauseMenu.close();
       await this.startNewGame();
@@ -580,7 +615,9 @@ export class EngineApp {
     this.lastNearestTarget = null;
 
     const roomTitle = this.i18n.getEnvironmentTitle(envCfg.titleKey);
-    this.ui.loading.show(`${this.i18n.getUi('loading_prefix', 'Loading')} ${roomTitle}...`);
+    if (!this.ui.splash?.isActive()) {
+      this.ui.loading.show(`${this.i18n.getUi('loading_prefix', 'Loading')} ${roomTitle}...`);
+    }
 
     if (envCfg.kind === 'vn') {
       if (!envCfg.entryScriptId) {
@@ -987,6 +1024,14 @@ export class EngineApp {
   }
 
   private readonly onGlobalKeyDown = (e: KeyboardEvent): void => {
+    if (this.ui?.splash?.isShowing()) {
+      if (!e.repeat && this.ui.splash.handleKeyDown()) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
+
     const mode = this.fsm.getMode();
 
     if (mode === 'TITLE' && !e.repeat) {
@@ -1185,6 +1230,7 @@ export class EngineApp {
     this.zoneDrag = null;
     this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
     this.syncSimulationHud();
+    this.sceneManager?.getActive()?.mover.refreshHover();
   };
 
   private selectSimulationSlot(slotIndex: number): void {
@@ -1193,6 +1239,7 @@ export class EngineApp {
     this.zoneDrag = null;
     this.farmGridRenderer?.setZonePreview(null, 'add', this.simulation.grid);
     this.syncSimulationHud();
+    this.sceneManager?.getActive()?.mover.refreshHover();
   }
 
   private toggleZoneMode(): void {
@@ -1216,6 +1263,7 @@ export class EngineApp {
       );
     }
     this.syncSimulationHud();
+    this.sceneManager?.getActive()?.mover.refreshHover();
   }
 
   private selectSimulationTool(tool: import('../types/contracts').FarmToolKind): void {
@@ -1234,6 +1282,7 @@ export class EngineApp {
       );
     }
     this.syncSimulationHud();
+    this.sceneManager?.getActive()?.mover.refreshHover();
   }
 
   private handleFloorHover(
@@ -1267,11 +1316,16 @@ export class EngineApp {
       return;
     }
 
+    const playerPos = this.playerSprite?.getPosition() ?? null;
     if (
       tile &&
-      (this.simulation.grid.isFarmable(tile.col, tile.row) ||
-        this.simulation.grid.hasWeed(tile.col, tile.row) ||
-        this.simulation.grid.hasObstacle(tile.col, tile.row))
+      canHoverTargetTile(
+        this.simulation.grid,
+        tile.col,
+        tile.row,
+        playerPos,
+        this.manifest.controlMode,
+      )
     ) {
       this.farmGridRenderer.setHoveredTile(tile.col, tile.row);
     } else {
@@ -1384,8 +1438,8 @@ export class EngineApp {
       this.simulation.grid.hasWeed(tile.col, tile.row) ||
       this.simulation.grid.hasObstacle(tile.col, tile.row);
     const center = { x: tile.col + 0.5, z: tile.row + 0.5 };
-    const reach = isDirectAction ? 2.15 : 1.85;
-    if (canTargetTile && Math.hypot(center.x - playerPos.x, center.z - playerPos.z) <= reach) {
+    const reach = getTileActionReach(this.manifest.controlMode);
+    if (canTargetTile && isTileWithinReach(tile.col, tile.row, playerPos, reach)) {
       if (isDirectAction) {
         mover?.faceToward(center.x, center.z);
       }
@@ -1444,6 +1498,7 @@ export class EngineApp {
     const res = this.simulation.performPlotAction(col, row);
     this.farmGridRenderer?.sync(this.simulation.grid);
     this.syncSimulationHud();
+    this.sceneManager?.getActive()?.mover.refreshHover();
 
     if (res.ok) {
       if (res.action === 'clear_weed' || res.action === 'break_obstacle') {
@@ -1643,6 +1698,8 @@ export class EngineApp {
     const mode = this.fsm.getMode();
     const active = this.sceneManager?.getActive();
 
+    this.ui?.splash?.update(dt);
+
     if (mode === 'EXPLORE' || mode === 'DIALOGUE') {
       this.state.addPlaytime(dt);
     }
@@ -1716,6 +1773,9 @@ export class EngineApp {
           active.builtMap.parsed.width * 0.5,
           active.builtMap.parsed.height * 0.5,
         );
+        if (mode === 'EXPLORE') {
+          active.mover.refreshHoverIfMoved();
+        }
       }
 
       this.viewport.renderer.render(this.threeScene, active.fixedCamera.camera);

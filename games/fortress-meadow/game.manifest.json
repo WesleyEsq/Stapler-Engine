@@ -12,6 +12,26 @@
   "defaultMoveSpeed": 4.8,
   "controlMode": "direct_action",
   "pauseBgmId": "bgm_pause",
+  "splash": {
+    "slides": [
+      {
+        "logoUrl": "/assets/ui/stapler.svg",
+        "title": "stapler",
+        "subtitle": "game engine",
+        "layout": "horizontal",
+        "backgroundColor": "#000000",
+        "textColor": "#ffffff",
+        "accentColor": "#ff8430",
+        "logoHeight": "clamp(128px, 23vh, 208px)",
+        "durationSec": 3
+      }
+    ],
+    "requireClickToContinue": false,
+    "skippable": false,
+    "promptText": "Loading...",
+    "exitTransition": "slide_up",
+    "exitDurationMs": 520
+  },
   "titleScreen": {
     "backdrop": "scene",
     "sceneEnvironmentId": "farm_meadow",
@@ -26,6 +46,8 @@
     "subtitleKey": "title_tagline",
     "subtitleStyle": "banner",
     "versionText": "v0.2 Demo · Stapler Engine",
+    "pressToStart": true,
+    "pressToStartKey": "title_press_start",
     "bgmId": "bgm_title",
     "credits": [
       { "categoryKey": "credit_cat_3d", "roleKey": "credit_lowpoly_farm_kitchen", "name": "reodesuxz" },
@@ -55,8 +77,7 @@
     "pixelArtUi": true,
     "pauseMenuLayout": "hierarchical",
     "simHudLayout": "bottom_hotbar",
-    "simHudClockPlacement": "bottom_left_idle",
-    "simHudIdleClockDelaySec": 1.5,
+    "simHudClockPlacement": "bottom_left",
     "simHudShowBarValues": false,
     "simHudUtilityDock": false,
     "accentColor": "#d97b29",
@@ -183,7 +204,8 @@
       "bush_02",
       "tree_stump_01",
       "rock_01",
-      "rock_boulder_01"
+      "rock_boulder_01",
+      "log_pile"
     ],
     "obstacles": {
       "bush_01": {
@@ -232,6 +254,16 @@
         "modelUrl": "/assets/models/rock_boulder_01.glb",
         "scale": 0.68,
         "maxHp": 50,
+        "damagePerHit": 10,
+        "staminaCost": 3,
+        "requiredTool": "pickaxe"
+      },
+      "log_pile": {
+        "id": "log_pile",
+        "nameKey": "obs_log_pile",
+        "modelUrl": "/assets/models/log_pile.glb",
+        "scale": 0.2,
+        "maxHp": 40,
         "damagePerHit": 10,
         "staminaCost": 3,
         "requiredTool": "pickaxe"

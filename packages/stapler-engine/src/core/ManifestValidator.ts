@@ -279,10 +279,11 @@ export function validateGameManifest(raw: unknown): GameManifest {
     if (
       theme.simHudClockPlacement !== undefined &&
       theme.simHudClockPlacement !== 'top_left' &&
+      theme.simHudClockPlacement !== 'bottom_left' &&
       theme.simHudClockPlacement !== 'bottom_left_idle'
     ) {
       throw new ManifestValidationError(
-        'GameManifest.uiTheme.simHudClockPlacement must be "top_left" or "bottom_left_idle" when provided.',
+        'GameManifest.uiTheme.simHudClockPlacement must be "top_left", "bottom_left", or "bottom_left_idle" when provided.',
       );
     }
     if (theme.simHudIdleClockDelaySec !== undefined) {
@@ -455,6 +456,90 @@ export function validateGameManifest(raw: unknown): GameManifest {
     }
   }
 
+  if (raw.splash !== undefined) {
+    if (!isRecord(raw.splash)) {
+      throw new ManifestValidationError('GameManifest.splash must be an object.');
+    }
+    const sp = raw.splash;
+    if (!Array.isArray(sp.slides) || sp.slides.length === 0) {
+      throw new ManifestValidationError('GameManifest.splash.slides must be a non-empty array.');
+    }
+    for (let i = 0; i < sp.slides.length; i += 1) {
+      const slide = sp.slides[i];
+      if (!isRecord(slide)) {
+        throw new ManifestValidationError(`GameManifest.splash.slides[${i}] must be an object.`);
+      }
+      if (slide.logoUrl !== undefined) {
+        assertNonEmptyString(slide.logoUrl, `splash.slides[${i}].logoUrl`);
+      }
+      if (slide.title !== undefined) {
+        assertNonEmptyString(slide.title, `splash.slides[${i}].title`);
+      }
+      if (slide.titleKey !== undefined) {
+        assertNonEmptyString(slide.titleKey, `splash.slides[${i}].titleKey`);
+      }
+      if (slide.subtitle !== undefined) {
+        assertNonEmptyString(slide.subtitle, `splash.slides[${i}].subtitle`);
+      }
+      if (slide.subtitleKey !== undefined) {
+        assertNonEmptyString(slide.subtitleKey, `splash.slides[${i}].subtitleKey`);
+      }
+      if (slide.layout !== undefined && slide.layout !== 'vertical' && slide.layout !== 'horizontal') {
+        throw new ManifestValidationError(
+          `GameManifest.splash.slides[${i}].layout must be "vertical" or "horizontal" when provided.`,
+        );
+      }
+      if (slide.backgroundColor !== undefined) {
+        assertNonEmptyString(slide.backgroundColor, `splash.slides[${i}].backgroundColor`);
+      }
+      if (slide.textColor !== undefined) {
+        assertNonEmptyString(slide.textColor, `splash.slides[${i}].textColor`);
+      }
+      if (slide.accentColor !== undefined) {
+        assertNonEmptyString(slide.accentColor, `splash.slides[${i}].accentColor`);
+      }
+      if (slide.logoHeight !== undefined) {
+        assertNonEmptyString(slide.logoHeight, `splash.slides[${i}].logoHeight`);
+      }
+      if (slide.durationSec !== undefined) {
+        assertPositiveNumber(slide.durationSec, `splash.slides[${i}].durationSec`);
+      }
+      if (slide.logoUrl === undefined && slide.title === undefined && slide.titleKey === undefined) {
+        throw new ManifestValidationError(
+          `GameManifest.splash.slides[${i}] must define at least one of logoUrl, title, or titleKey.`,
+        );
+      }
+    }
+    if (sp.requireClickToContinue !== undefined && typeof sp.requireClickToContinue !== 'boolean') {
+      throw new ManifestValidationError(
+        'GameManifest.splash.requireClickToContinue must be a boolean when provided.',
+      );
+    }
+    if (sp.promptText !== undefined) {
+      assertNonEmptyString(sp.promptText, 'splash.promptText');
+    }
+    if (sp.promptKey !== undefined) {
+      assertNonEmptyString(sp.promptKey, 'splash.promptKey');
+    }
+    if (
+      sp.exitTransition !== undefined &&
+      sp.exitTransition !== 'slide_up' &&
+      sp.exitTransition !== 'fade'
+    ) {
+      throw new ManifestValidationError(
+        'GameManifest.splash.exitTransition must be "slide_up" or "fade" when provided.',
+      );
+    }
+    if (sp.exitDurationMs !== undefined) {
+      assertPositiveNumber(sp.exitDurationMs, 'splash.exitDurationMs');
+    }
+    if (sp.skippable !== undefined && typeof sp.skippable !== 'boolean') {
+      throw new ManifestValidationError(
+        'GameManifest.splash.skippable must be a boolean when provided.',
+      );
+    }
+  }
+
   if (raw.titleScreen !== undefined) {
     if (!isRecord(raw.titleScreen)) {
       throw new ManifestValidationError('GameManifest.titleScreen must be an object.');
@@ -532,6 +617,14 @@ export function validateGameManifest(raw: unknown): GameManifest {
     }
     if (ts.cameraFov !== undefined) {
       assertPositiveNumber(ts.cameraFov, 'titleScreen.cameraFov');
+    }
+    if (ts.pressToStart !== undefined && typeof ts.pressToStart !== 'boolean') {
+      throw new ManifestValidationError(
+        'GameManifest.titleScreen.pressToStart must be a boolean when provided.',
+      );
+    }
+    if (ts.pressToStartKey !== undefined) {
+      assertNonEmptyString(ts.pressToStartKey, 'titleScreen.pressToStartKey');
     }
     if (ts.credits !== undefined) {
       if (!Array.isArray(ts.credits)) {

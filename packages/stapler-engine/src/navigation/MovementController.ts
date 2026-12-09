@@ -100,6 +100,14 @@ export class MovementController {
   private markerPulse = 0;
   private enabled = true;
   private interactCooldown = 0;
+  private lastPointerClient: { x: number; y: number } | null = null;
+  private lastHoverEvalPos: {
+    px: number;
+    pz: number;
+    cx: number;
+    cy: number;
+    cz: number;
+  } | null = null;
 
   constructor(options: MovementControllerOptions) {
     this.domElement = options.domElement;
@@ -139,6 +147,7 @@ export class MovementController {
     }
     this.domElement.addEventListener('pointerdown', this.onPointerDown);
     this.domElement.addEventListener('pointermove', this.onPointerMove);
+    this.domElement.addEventListener('pointerleave', this.onPointerLeave);
     this.domElement.addEventListener('contextmenu', this.onContextMenu);
   }
 
@@ -151,12 +160,15 @@ export class MovementController {
       this.keysDown.clear();
       this.cancelPath();
       this.setHovered(null);
+      this.onFloorHover?.(null);
+      this.lastHoverEvalPos = null;
       this.sprite.setMoving(false);
       if (options.snapToIdle ?? true) {
         this.playIdleAnimation();
       }
     } else if (options.interactCooldownSec && options.interactCooldownSec > 0) {
       this.interactCooldown = Math.max(this.interactCooldown, options.interactCooldownSec);
+      this.refreshHover();
     }
   }
 
@@ -282,18 +294,73 @@ export class MovementController {
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
+    if (typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+      this.lastPointerClient = { x: e.clientX, y: e.clientY };
+    }
     if (!this.enabled) return;
-    const target = this.raycastInteractable(e);
+    if (this.lastPointerClient) {
+      this.evaluateHoverAt(this.lastPointerClient.x, this.lastPointerClient.y);
+    } else {
+      const target = this.raycastInteractable(e);
+      this.setHovered(target);
+      if (target) {
+        this.onFloorHover?.(null);
+        return;
+      }
+      if (this.onFloorHover) {
+        this.onFloorHover(this.raycastFloor(e));
+      }
+    }
+  };
+
+  private readonly onPointerLeave = (): void => {
+    this.lastPointerClient = null;
+    this.lastHoverEvalPos = null;
+    this.setHovered(null);
+    this.onFloorHover?.(null);
+  };
+
+  /** Re-evaluates pointer hover under the last known cursor coordinates. */
+  refreshHover(): void {
+    if (!this.enabled || !this.lastPointerClient) return;
+    this.evaluateHoverAt(this.lastPointerClient.x, this.lastPointerClient.y);
+  }
+
+  /** Re-evaluates pointer hover only when player or camera moved since last evaluation. */
+  refreshHoverIfMoved(): void {
+    if (!this.enabled || !this.lastPointerClient) return;
+    const pos = this.sprite.getPosition();
+    const cam = this.camera.position;
+    const prev = this.lastHoverEvalPos;
+    if (
+      prev &&
+      Math.abs(pos.x - prev.px) < 1e-4 &&
+      Math.abs(pos.z - prev.pz) < 1e-4 &&
+      Math.abs(cam.x - prev.cx) < 1e-4 &&
+      Math.abs(cam.y - prev.cy) < 1e-4 &&
+      Math.abs(cam.z - prev.cz) < 1e-4
+    ) {
+      return;
+    }
+    this.evaluateHoverAt(this.lastPointerClient.x, this.lastPointerClient.y);
+  }
+
+  private evaluateHoverAt(clientX: number, clientY: number): void {
+    const pos = this.sprite.getPosition();
+    const cam = this.camera.position;
+    this.lastHoverEvalPos = { px: pos.x, pz: pos.z, cx: cam.x, cy: cam.y, cz: cam.z };
+
+    this.updatePointerNdcFromClient(clientX, clientY);
+    const target = this.raycastInteractableFromCurrentNdc();
     this.setHovered(target);
     if (target) {
       this.onFloorHover?.(null);
       return;
     }
     if (this.onFloorHover) {
-      const hit = this.raycastFloor(e);
-      this.onFloorHover(hit);
+      this.onFloorHover(this.raycastFloorFromCurrentNdc());
     }
-  };
+  }
 
   private suppressNextContextMenu = false;
 
@@ -582,6 +649,10 @@ export class MovementController {
 
   private raycastFloor(e: PointerEvent): { col: number; row: number; x: number; z: number } | null {
     this.updatePointerNdc(e);
+    return this.raycastFloorFromCurrentNdc();
+  }
+
+  private raycastFloorFromCurrentNdc(): { col: number; row: number; x: number; z: number } | null {
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObject(this.floorMesh, false);
     const hit = hits[0];
@@ -595,10 +666,14 @@ export class MovementController {
   }
 
   private raycastInteractable(e: PointerEvent): InteractableTarget | null {
+    this.updatePointerNdc(e);
+    return this.raycastInteractableFromCurrentNdc();
+  }
+
+  private raycastInteractableFromCurrentNdc(): InteractableTarget | null {
     const hitboxes = this.interactions.getHitboxObjects();
     if (hitboxes.length === 0) return null;
 
-    this.updatePointerNdc(e);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const hits = this.raycaster.intersectObjects(hitboxes, true);
     for (const hit of hits) {
@@ -609,9 +684,13 @@ export class MovementController {
   }
 
   private updatePointerNdc(e: PointerEvent): void {
+    this.updatePointerNdcFromClient(e.clientX, e.clientY);
+  }
+
+  private updatePointerNdcFromClient(clientX: number, clientY: number): void {
     const rect = this.domElement.getBoundingClientRect();
-    this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    this.pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   }
 
   dispose(): void {
@@ -622,6 +701,7 @@ export class MovementController {
     }
     this.domElement.removeEventListener('pointerdown', this.onPointerDown);
     this.domElement.removeEventListener('pointermove', this.onPointerMove);
+    this.domElement.removeEventListener('pointerleave', this.onPointerLeave);
     this.domElement.removeEventListener('contextmenu', this.onContextMenu);
     this.domElement.style.cursor = '';
   }
