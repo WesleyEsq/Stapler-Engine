@@ -42,6 +42,8 @@
     "cameraDriftSpeed": 0.14,
     "logoUrl": "/assets/ui/title_logo.png",
     "logoPixelArt": false,
+    "logoWidth": "clamp(380px, 52vw, 540px)",
+    "logoMaxHeight": "clamp(220px, 38vh, 335px)",
     "titleKey": "title_game_name",
     "subtitleKey": "title_tagline",
     "subtitleStyle": "banner",

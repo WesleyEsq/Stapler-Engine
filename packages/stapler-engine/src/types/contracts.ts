@@ -39,6 +39,10 @@ export interface TitleScreenConfig {
   /** Optional title logo image URL rendered above the menu instead of plain text. */
   logoUrl?: string;
   logoPixelArt?: boolean;
+  /** Optional CSS width override for `logoUrl` (default `'clamp(320px, 44vw, 440px)'`). */
+  logoWidth?: string;
+  /** Optional CSS max-height override for `logoUrl` (default `'clamp(185px, 32vh, 275px)'`). */
+  logoMaxHeight?: string;
   /** UI locale key for the game title heading. */
   titleKey: string;
   /** Optional UI locale key for a short tagline or splash line beneath the title. */

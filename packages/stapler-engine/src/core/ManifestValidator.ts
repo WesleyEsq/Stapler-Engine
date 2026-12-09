@@ -574,6 +574,12 @@ export function validateGameManifest(raw: unknown): GameManifest {
     if (ts.backdrop === 'image') {
       assertNonEmptyString(ts.imageUrl, 'titleScreen.imageUrl');
     }
+    if (ts.logoWidth !== undefined) {
+      assertNonEmptyString(ts.logoWidth, 'titleScreen.logoWidth');
+    }
+    if (ts.logoMaxHeight !== undefined) {
+      assertNonEmptyString(ts.logoMaxHeight, 'titleScreen.logoMaxHeight');
+    }
     if (ts.bgmId !== undefined) {
       const bgmId = assertNonEmptyString(ts.bgmId, 'titleScreen.bgmId');
       if (!(bgmId in raw.audio)) {

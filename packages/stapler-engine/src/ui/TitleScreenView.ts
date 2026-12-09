@@ -114,6 +114,12 @@ export class TitleScreenView {
       logo.src = this.config.logoUrl;
       logo.alt = '';
       logo.draggable = false;
+      if (this.config.logoWidth) {
+        logo.style.width = this.config.logoWidth;
+      }
+      if (this.config.logoMaxHeight) {
+        logo.style.maxHeight = this.config.logoMaxHeight;
+      }
       this.logoImgEl = logo;
       this.heroEl.appendChild(logo);
     } else {
